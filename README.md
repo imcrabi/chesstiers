@@ -1,2 +1,74 @@
-# chesstiers
-Displays chess tiers instead of normal raiting on chess.com. Tiers based on Chess.com raitings.(0+ ~ 5-)
+# Chess Tiers — Chrome 확장프로그램
+
+Chess.com 화면에 표시되는 숫자 레이팅을 `Chess_Tiers_PRD.md`(v0.4)의 **ARS 2.0 적응형 레이팅 환산** 및 **18단계 티어(0+ ~ 5-)** 배지로 대체해 표시하는 Manifest V3 크롬 확장프로그램이다.
+
+> 비공식 확장프로그램이며 Chess.com 또는 FIDE와 공식 제휴 관계가 없다.
+
+## 주요 기능
+
+- **18단계 티어 체계 (0+ ~ 5-)**: 기존 참고 확장프로그램의 Bronze~Legendary 방식을 쓰지 않고 PRD의 0+(상위 0.1%)부터 5-(하위)까지 18단계 체계를 그대로 적용한다.
+- **ARS 2.0 통합 계산 (Chess.com PubAPI)**:
+  - `Rapid`, `Blitz`, `Bullet`, `Daily` 4개 종목 중 인정 기준을 충족한 종목만 반영한다 (`Puzzle`, 변형 체스 제외).
+  - 최소 누적 경기 수: Rapid 20판 / Blitz 30판 / Bullet 30판 / Daily 10판
+  - 최근 활동 기준: 실시간 종목 90일, Daily 180일 이내
+  - RD 기준: 100 이하 (RD 누락 시 0으로 간주하지 않고 대체 RD 100 적용)
+  - 수식: \(p_i = F_i(R_i)\), \(\text{RER}_i = F_{\text{rapid}}^{-1}(p_i)\), \(w_i = \frac{1}{\text{RD}_i^2 + 2500}\), \(\text{CT Rating} = \frac{\sum \text{RER}_i w_i}{\sum w_i}\)
+- **2가지 분포 기준 프리셋 전환**:
+  1. `실측 활성 분포 (2026-07)`: [Chess Rating HQ](https://chessratinghq.com/methodology) 2026-07-24 기준 활성 표본 24,965명(Rapid 13,508 / Blitz 9,361 / Bullet 5,085) + [ChessGoals](https://chessgoals.com/table-test/) Daily 근사 매핑
+  2. `PRD v0.4 근사 기준안`: PRD 4.2장의 Rapid 기준 근사값(0- 1800 ~ 4- 444) 그대로 적용
+- **최신 Chess.com 화면 대응**: 게임 중 태그라인, 게임 종료 모달(승급/하락 표시), 채팅 시작·종료 레이팅 메시지, 프로필 페이지(`/member/*`)까지 지원하며 설정 변경 시 새로고침 없이 즉시 반영된다.
+- **접근성 및 PRD 디자인 시스템(15.2)**: `#10131B` / `#191E29` 다크 베이스와 Tier 0~5 공식 색상을 적용하고, `+`/무표시/`-` 세부 티어는 색상 외에 기호·테두리 스타일·아이콘으로 함께 구분한다.
+
+## v1.1.0 추가 기능
+
+- 사용자 프로필 헤더에 대형 티어 패널(34px), ARS 백분위 및 인정 종목 수 표시.
+- 닉네임 호버/클릭으로 열리는 사용자 미리보기 카드와 리더보드·친구·리그의 닉네임 옆 티어 표시. 리그 포인트 및 순위는 그대로 유지.
+- 기존 설정의 프로필 옵션은 미리보기까지 적용되며, 목록 표시 옵션은 별도로 끌 수 있다.
+- ARS 모드에서는 공개 전적 기반 통합 티어를 사용한다. 단일 종목 모드는 명시된 종목 또는 Rapid 기준. 조회 중 `…`, 조회 실패 `—`, 미인정 `UNRANKED`/`PROV`, 조건 미달 추정 티어 `~`로 구분한다.
+- 화면 근처의 사용자만 조회하고 최대 5개 요청을 대기시키며, 기존 백그라운드 순차 요청/캐시를 재사용한다. 동적 목록·미리보기·SPA 이동을 감지한다.
+- 실제 Chess.com의 로그인 화면 DOM은 확인하지 못했으므로 사이트 구조에 따라 추가 선택자 보완이 필요할 수 있다. 로컬 모의 DOM 브라우저 테스트로 표시 및 설정 변경을 검증한다.
+
+## Chrome 설치 방법 (압축 해제된 확장프로그램 로드)
+
+1. `chess-tiers-extension.zip` 압축을 원하는 폴더에 푼다.
+2. Chrome 주소창에 `chrome://extensions`를 입력해 이동한다.
+3. 우측 상단의 **개발자 모드**를 켠다.
+4. 좌측 상단의 **압축해제된 확장 프로그램을 로드합니다**를 클릭하고 압축을 푼 `chess-tiers-extension` 폴더(`manifest.json`이 있는 폴더)를 선택한다.
+5. 툴바에 Chess Tiers 아이콘을 고정하고 [Chess.com](https://www.chess.com)에서 사용한다.
+
+## 18단계 티어 기준표
+
+| rank_index | 티어 | 최소 백분위 | 상위 비율 | 실측 활성 분포 Rapid 기준 (2026-07) | PRD v0.4 근사 Rapid 기준 |
+|---:|---|---:|---:|---:|---:|
+| 0 | 0+ | 99.9% | 0.1% | 2365+ | 2200+ (참고 근사) |
+| 1 | 0 | 99.5% | 0.5% | 2150+ | 2000+ (참고 근사) |
+| 2 | 0- | 99% | 1% | 2067+ | 1800+ |
+| 3 | 1+ | 98% | 2% | 1914+ | 1667+ |
+| 4 | 1 | 97% | 3% | 1809+ | 1560+ |
+| 5 | 1- | 95% | 5% | 1648+ | 1400+ |
+| 6 | 2+ | 92% | 8% | 1505+ | 1280+ |
+| 7 | 2 | 90% | 10% | 1428+ | 1200+ |
+| 8 | 2- | 85% | 15% | 1258+ | 1100+ |
+| 9 | 3+ | 80% | 20% | 1141+ | 1000+ |
+| 10 | 3 | 70% | 30% | 971+ | 867+ |
+| 11 | 3- | 60% | 40% | 832+ | 743+ |
+| 12 | 4+ | 50% | 50% | 714+ | 629+ |
+| 13 | 4 | 40% | 60% | 599+ | 533+ |
+| 14 | 4- | 30% | 70% | 495+ | 444+ |
+| 15 | 5+ | 20% | 80% | 391+ | 320+ (참고 근사) |
+| 16 | 5 | 10% | 90% | 272+ | 200+ (참고 근사) |
+| 17 | 5- | 0% | 100% | 하한 없음 | 하한 없음 |
+
+## 테스트 실행
+
+```bash
+node tests/ars.test.mjs
+# 선택: Python playwright 및 Chromium 설치 환경에서 DOM 회귀 테스트
+python tests/social-browser.test.py
+```
+
+## 참고 출처
+
+- Chess.com Published Data API: https://www.chess.com/news/view/published-data-api
+- Chess Rating HQ Methodology & Data (2026-07): https://chessratinghq.com/methodology
+- ChessGoals Rating Comparison Table: https://chessgoals.com/table-test/

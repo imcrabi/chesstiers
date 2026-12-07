@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "Chess Tiers",
+  "short_name": "Chess Tiers",
+  "version": "1.1.0",
+  "description": "Chess.com 레이팅을 Chess Tiers PRD(v0.4)의 ARS 2.0 환산 및 18단계 티어(0+ ~ 5-) 배지로 표시합니다.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Chess Tiers",
+    "default_popup": "src/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.chess.com/*",
+        "https://chess.com/*"
+      ],
+      "all_frames": true,
+      "js": [
+        "src/distributions.js",
+        "src/ars.js",
+        "src/content.js"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://api.chess.com/*"
+  ]
+}
