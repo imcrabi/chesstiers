@@ -1,47 +1,233 @@
-# Chess Tiers — Chrome 확장프로그램
+# Chess Tiers
 
-Chess.com 화면에 표시되는 숫자 레이팅을 `Chess_Tiers_PRD.md`(v0.4)의 **ARS 2.0 적응형 레이팅 환산** 및 **18단계 티어(0+ ~ 5-)** 배지로 대체해 표시하는 Manifest V3 크롬 확장프로그램이다.
+![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Platform](https://img.shields.io/badge/platform-Chrome-green)
+![Manifest](https://img.shields.io/badge/Manifest-V3-orange)
+![Chess.com](https://img.shields.io/badge/Chess.com-Compatible-81b64c)
 
-> 비공식 확장프로그램이며 Chess.com 또는 FIDE와 공식 제휴 관계가 없다.
+**A competitive tier-based ranking experience for Chess.com.**
 
-## 주요 기능
+Chess Tiers is a Chrome extension that replaces numerical chess ratings with a unified, competitive **18-tier ranking system**, powered by the **ARS 2.0 Adaptive Rating System** defined in `Chess_Tiers_PRD.md` (v0.4).
 
-- **18단계 티어 체계 (0+ ~ 5-)**: 기존 참고 확장프로그램의 Bronze~Legendary 방식을 쓰지 않고 PRD의 0+(상위 0.1%)부터 5-(하위)까지 18단계 체계를 그대로 적용한다.
-- **ARS 2.0 통합 계산 (Chess.com PubAPI)**:
-  - `Rapid`, `Blitz`, `Bullet`, `Daily` 4개 종목 중 인정 기준을 충족한 종목만 반영한다 (`Puzzle`, 변형 체스 제외).
-  - 최소 누적 경기 수: Rapid 20판 / Blitz 30판 / Bullet 30판 / Daily 10판
-  - 최근 활동 기준: 실시간 종목 90일, Daily 180일 이내
-  - RD 기준: 100 이하 (RD 누락 시 0으로 간주하지 않고 대체 RD 100 적용)
-  - 수식: \(p_i = F_i(R_i)\), \(\text{RER}_i = F_{\text{rapid}}^{-1}(p_i)\), \(w_i = \frac{1}{\text{RD}_i^2 + 2500}\), \(\text{CT Rating} = \frac{\sum \text{RER}_i w_i}{\sum w_i}\)
-- **2가지 분포 기준 프리셋 전환**:
-  1. `실측 활성 분포 (2026-07)`: [Chess Rating HQ](https://chessratinghq.com/methodology) 2026-07-24 기준 활성 표본 24,965명(Rapid 13,508 / Blitz 9,361 / Bullet 5,085) + [ChessGoals](https://chessgoals.com/table-test/) Daily 근사 매핑
-  2. `PRD v0.4 근사 기준안`: PRD 4.2장의 Rapid 기준 근사값(0- 1800 ~ 4- 444) 그대로 적용
-- **최신 Chess.com 화면 대응**: 게임 중 태그라인, 게임 종료 모달(승급/하락 표시), 채팅 시작·종료 레이팅 메시지, 프로필 페이지(`/member/*`)까지 지원하며 설정 변경 시 새로고침 없이 즉시 반영된다.
-- **접근성 및 PRD 디자인 시스템(15.2)**: `#10131B` / `#191E29` 다크 베이스와 Tier 0~5 공식 색상을 적용하고, `+`/무표시/`-` 세부 티어는 색상 외에 기호·테두리 스타일·아이콘으로 함께 구분한다.
+Instead of relying solely on individual game mode ratings, Chess Tiers evaluates player performance across multiple chess formats to provide a unified representation of competitive skill.
 
-## v1.1.0 추가 기능
+> This is an unofficial extension and is not affiliated with, endorsed by, or sponsored by Chess.com or FIDE.
 
-- 사용자 프로필 헤더에 대형 티어 패널(34px), ARS 백분위 및 인정 종목 수 표시.
-- 닉네임 호버/클릭으로 열리는 사용자 미리보기 카드와 리더보드·친구·리그의 닉네임 옆 티어 표시. 리그 포인트 및 순위는 그대로 유지.
-- 기존 설정의 프로필 옵션은 미리보기까지 적용되며, 목록 표시 옵션은 별도로 끌 수 있다.
-- ARS 모드에서는 공개 전적 기반 통합 티어를 사용한다. 단일 종목 모드는 명시된 종목 또는 Rapid 기준. 조회 중 `…`, 조회 실패 `—`, 미인정 `UNRANKED`/`PROV`, 조건 미달 추정 티어 `~`로 구분한다.
-- 화면 근처의 사용자만 조회하고 최대 5개 요청을 대기시키며, 기존 백그라운드 순차 요청/캐시를 재사용한다. 동적 목록·미리보기·SPA 이동을 감지한다.
-- 실제 Chess.com의 로그인 화면 DOM은 확인하지 못했으므로 사이트 구조에 따라 추가 선택자 보완이 필요할 수 있다. 로컬 모의 DOM 브라우저 테스트로 표시 및 설정 변경을 검증한다.
+## Features
 
-## Chrome 설치 방법 (압축 해제된 확장프로그램 로드)
+### 18-Tier Ranking System
 
-1. `chess-tiers-extension.zip` 압축을 원하는 폴더에 푼다.
-2. Chrome 주소창에 `chrome://extensions`를 입력해 이동한다.
-3. 우측 상단의 **개발자 모드**를 켠다.
-4. 좌측 상단의 **압축해제된 확장 프로그램을 로드합니다**를 클릭하고 압축을 푼 `chess-tiers-extension` 폴더(`manifest.json`이 있는 폴더)를 선택한다.
-5. 툴바에 Chess Tiers 아이콘을 고정하고 [Chess.com](https://www.chess.com)에서 사용한다.
+Chess Tiers introduces a percentile-based competitive ranking system consisting of 18 distinct tiers:
 
-## 18단계 티어 기준표
+| Tier Group | Sub-tiers | Percentile Range |
+|:---:|:---:|:---:|
+| Tier 0 | 0+, 0, 0- | 99–100% |
+| Tier 1 | 1+, 1, 1- | 95–99% |
+| Tier 2 | 2+, 2, 2- | 85–95% |
+| Tier 3 | 3+, 3, 3- | 60–85% |
+| Tier 4 | 4+, 4, 4- | 30–60% |
+| Tier 5 | 5+, 5, 5- | 0–30% |
 
-| rank_index | 티어 | 최소 백분위 | 상위 비율 | 실측 활성 분포 Rapid 기준 (2026-07) | PRD v0.4 근사 Rapid 기준 |
-|---:|---|---:|---:|---:|---:|
-| 0 | 0+ | 99.9% | 0.1% | 2365+ | 2200+ (참고 근사) |
-| 1 | 0 | 99.5% | 0.5% | 2150+ | 2000+ (참고 근사) |
+Tier 0+ represents the top 0.1% of players, while Tier 5- represents the lowest ranking tier.
+
+### ARS 2.0 — Adaptive Rating System
+
+ARS 2.0 combines eligible ratings from four supported chess formats into a unified Chess Tiers Rating (CT Rating).
+
+Supported game modes:
+
+- Rapid
+- Blitz
+- Bullet
+- Daily
+
+Puzzles and chess variants are excluded from the calculation.
+
+Rather than directly averaging ratings from different game modes, ARS 2.0 normalizes each rating according to its corresponding player rating distribution and converts it into a Rapid-equivalent rating.
+
+This approach accounts for differences in rating distributions and rating reliability across game modes.
+
+### Rating Eligibility
+
+Only game modes that satisfy the following requirements contribute to the unified rating:
+
+| Game Mode | Minimum Games | Recent Activity | Maximum RD |
+|---|---:|---:|---:|
+| Rapid | 20 | 90 days | 100 |
+| Blitz | 30 | 90 days | 100 |
+| Bullet | 30 | 90 days | 100 |
+| Daily | 10 | 180 days | 100 |
+
+If Rating Deviation (RD) is unavailable, a fallback value of 100 is used instead of assuming zero.
+
+### Rating Calculation
+
+Each eligible game mode is first converted into a percentile:
+
+$$
+p_i = F_i(R_i)
+$$
+
+The percentile is then mapped to its Rapid-equivalent rating:
+
+$$
+\mathrm{RER}_i = F_{\mathrm{rapid}}^{-1}(p_i)
+$$
+
+Each rating receives a reliability-based weight:
+
+$$
+w_i = \frac{1}{\mathrm{RD}_i^2 + 2500}
+$$
+
+The unified CT Rating is calculated using a weighted average:
+
+$$
+\mathrm{CT\ Rating} =
+\frac{\sum_i \mathrm{RER}_i w_i}
+{\sum_i w_i}
+$$
+
+Where:
+
+- $R_i$ is the rating for game mode $i$.
+- $F_i$ is the rating distribution function for game mode $i$.
+- $p_i$ is the corresponding percentile.
+- $\mathrm{RER}_i$ is the Rapid-equivalent rating.
+- $\mathrm{RD}_i$ is the rating deviation.
+- $w_i$ is the reliability weight.
+
+### Rating Distribution Presets
+
+Chess Tiers includes two configurable rating distribution presets.
+
+#### Empirical Active Player Distribution (2026-07)
+
+Based on active player rating distribution data reported by [Chess Rating HQ](https://chessratinghq.com/methodology) as of July 24, 2026.
+
+The reported game mode sample sizes are:
+
+- Rapid: 13,508
+- Blitz: 9,361
+- Bullet: 5,085
+
+Daily ratings are mapped using an approximate conversion derived from [ChessGoals](https://chessgoals.com/table-test/).
+
+#### PRD v0.4 Approximate Distribution
+
+Uses the approximate Rapid rating thresholds defined in Section 4.2 of the original Chess Tiers PRD.
+
+Users can switch between the two distribution presets through the extension settings.
+
+### In-Game Tier Display
+
+Numerical ratings are replaced with tier badges across supported gameplay interfaces, including:
+
+- In-game player taglines.
+- Opponent rating displays.
+- Post-game result dialogs.
+- Tier promotion and demotion indicators.
+- Game-start and game-end rating messages in chat.
+
+Tier changes are displayed directly after a game, providing a competitive progression experience without modifying Chess.com's underlying rating system.
+
+### Enhanced Player Profiles
+
+Player profiles feature a dedicated, prominent tier panel designed to make competitive rankings immediately recognizable.
+
+The profile panel includes:
+
+- Large 34px tier labels.
+- Tier-specific colors and icons.
+- ARS percentile information.
+- Number of eligible game modes.
+- Loading, provisional, unranked, and estimated rating states.
+
+The extension supports localized profile URLs, including paths such as `/member/username` and `/ko/member/username`.
+
+Fallback detection and rendering mechanisms are included to improve compatibility with different profile layouts.
+
+### Player Preview Cards
+
+Tier badges are displayed alongside usernames in player preview cards opened by hovering over or clicking a username.
+
+This allows users to view another player's competitive tier without navigating away from their current page.
+
+### Leaderboards, Friends, and Leagues
+
+Chess Tiers displays compact tier badges next to usernames in supported social and competitive interfaces:
+
+- Leaderboards
+- Friends lists
+- League rankings
+- Dynamically loaded user lists
+
+Existing league points, leaderboard positions, and ranking information remain unchanged.
+
+### Rating Status Indicators
+
+Chess Tiers distinguishes between different rating and data availability states.
+
+| Indicator | Meaning |
+|:---:|---|
+| `0+` to `5-` | Assigned competitive tier |
+| `~` | Estimated tier |
+| `PROV` | Provisional rating |
+| `UNRANKED` | No eligible rating |
+| `…` | Loading player statistics |
+| `—` | Data retrieval unavailable |
+
+Estimated tiers may be displayed when available ratings do not meet all eligibility requirements.
+
+### Configurable Settings
+
+Users can customize the extension through its popup interface.
+
+Available options include:
+
+- ARS unified rating mode.
+- Single-game-mode rating conversion.
+- Rating distribution preset selection.
+- Profile and player preview tier visibility.
+- User list tier visibility.
+
+In single-game-mode mode, the extension uses the specified game mode or defaults to Rapid.
+
+Settings are applied dynamically without requiring a page reload.
+
+### Performance Optimization
+
+Chess Tiers is designed to minimize unnecessary requests and rendering overhead.
+
+- Player statistics are retrieved through the Chess.com Published Data API.
+- API responses are cached.
+- Duplicate requests are avoided.
+- User list requests are limited to players near the viewport.
+- Up to five player requests are queued at a time.
+- Existing background request scheduling is reused.
+- Dynamically loaded elements and single-page application navigation are detected automatically.
+
+### Visual Design and Accessibility
+
+The extension follows the design system defined in Section 15.2 of the Chess Tiers PRD.
+
+**Base colors**
+
+- Primary background: `#10131B`
+- Secondary background: `#191E29`
+
+Each tier group has its own designated color.
+
+Sub-tiers are distinguished not only by color but also through symbols, border styles, and icons, improving accessibility and visual recognition.
+
+## 18-Tier Rating Thresholds
+
+The following table lists the percentile requirements and corresponding Rapid rating thresholds for both distribution presets.
+
+| Rank Index | Tier | Minimum Percentile | Top Percentage | Empirical Rapid (2026-07) | PRD v0.4 Rapid |
+|---:|:---:|---:|---:|---:|---:|
+| 0 | 0+ | 99.9% | 0.1% | 2365+ | 2200+ (Approx.) |
+| 1 | 0 | 99.5% | 0.5% | 2150+ | 2000+ (Approx.) |
 | 2 | 0- | 99% | 1% | 2067+ | 1800+ |
 | 3 | 1+ | 98% | 2% | 1914+ | 1667+ |
 | 4 | 1 | 97% | 3% | 1809+ | 1560+ |
@@ -55,20 +241,110 @@ Chess.com 화면에 표시되는 숫자 레이팅을 `Chess_Tiers_PRD.md`(v0.4)�
 | 12 | 4+ | 50% | 50% | 714+ | 629+ |
 | 13 | 4 | 40% | 60% | 599+ | 533+ |
 | 14 | 4- | 30% | 70% | 495+ | 444+ |
-| 15 | 5+ | 20% | 80% | 391+ | 320+ (참고 근사) |
-| 16 | 5 | 10% | 90% | 272+ | 200+ (참고 근사) |
-| 17 | 5- | 0% | 100% | 하한 없음 | 하한 없음 |
+| 15 | 5+ | 20% | 80% | 391+ | 320+ (Approx.) |
+| 16 | 5 | 10% | 90% | 272+ | 200+ (Approx.) |
+| 17 | 5- | 0% | 100% | No minimum | No minimum |
 
-## 테스트 실행
+These thresholds are distribution-based reference values and may not directly correspond to an individual player's unified ARS rating.
+
+## Installation
+
+### Manual Installation
+
+Chess Tiers can be installed as an unpacked Chrome extension.
+
+1. Download the extension ZIP archive or clone this repository.
+2. Extract the archive to a folder of your choice.
+3. Open Google Chrome.
+4. Navigate to `chrome://extensions`.
+5. Enable **Developer mode** in the upper-right corner.
+6. Click **Load unpacked**.
+7. Select the extension folder containing `manifest.json`.
+8. Pin Chess Tiers to the browser toolbar.
+9. Visit [Chess.com](https://www.chess.com).
+
+The extension will automatically detect supported interface elements and display tier badges.
+
+### Updating the Extension
+
+1. Download the latest version.
+2. Replace the existing extension files.
+3. Navigate to `chrome://extensions`.
+4. Click the reload button on the Chess Tiers extension card.
+5. Refresh any open Chess.com tabs.
+
+## Technical Overview
+
+| Component | Technology |
+|---|---|
+| Extension architecture | Chrome Manifest V3 |
+| Core implementation | JavaScript |
+| User interface | HTML / CSS |
+| Player statistics | Chess.com Published Data API |
+| Rating system | ARS 2.0 |
+| Ranking system | 18-tier percentile-based ranking |
+| Dynamic interface detection | DOM observation |
+| Automated testing | Node.js / Playwright |
+
+## Running Tests
+
+### ARS Calculation Tests
 
 ```bash
 node tests/ars.test.mjs
-# 선택: Python playwright 및 Chromium 설치 환경에서 DOM 회귀 테스트
+```
+
+### Browser Regression Tests
+
+Optional browser-based tests require Python, Playwright, and Chromium.
+
+```bash
 python tests/social-browser.test.py
 ```
 
-## 참고 출처
+These tests validate rating calculations, interface rendering, dynamic element detection, and settings updates using local mock DOM environments.
 
-- Chess.com Published Data API: https://www.chess.com/news/view/published-data-api
-- Chess Rating HQ Methodology & Data (2026-07): https://chessratinghq.com/methodology
-- ChessGoals Rating Comparison Table: https://chessgoals.com/table-test/
+## Known Limitations
+
+- Tier calculations depend on publicly available Chess.com player statistics.
+- Rating distribution presets are based on reference datasets and may not perfectly represent the current player population.
+- Daily rating conversion uses an approximate distribution mapping.
+- Newly created accounts and accounts with insufficient rating history may receive provisional, estimated, or unranked statuses.
+- Chess.com interface updates may affect extension compatibility.
+- Authenticated Chess.com interface structures have not been fully verified in a live browser environment. Some layouts may require additional selector adjustments.
+
+Chess Tiers does not modify official Chess.com ratings, matchmaking, game results, or league standings.
+
+## Release History
+
+### v1.0.0 — Initial Public Release
+
+The first public release of Chess Tiers includes:
+
+- Complete 18-tier ranking system.
+- ARS 2.0 unified rating calculation.
+- Two configurable rating distribution presets.
+- In-game tier replacement.
+- Post-game promotion and demotion indicators.
+- Enhanced player profile tier panels.
+- Player preview card integration.
+- Leaderboard, friends list, and league integration.
+- Localized profile URL support.
+- Dynamic interface detection.
+- API caching and request optimization.
+- Configurable display settings.
+- ARS calculation and browser regression tests.
+
+## References
+
+- [Chess.com Published Data API](https://www.chess.com/news/view/published-data-api)
+- [Chess Rating HQ — Methodology and Rating Distribution Data](https://chessratinghq.com/methodology)
+- [ChessGoals — Rating Comparison Table](https://chessgoals.com/table-test/)
+
+## Disclaimer
+
+Chess Tiers is an independent, unofficial browser extension.
+
+It is not affiliated with Chess.com or FIDE. All official ratings, player statistics, and game results remain the property and responsibility of their respective providers.
+
+The Chess Tiers ranking system is intended to provide an alternative visualization of competitive chess ratings.
