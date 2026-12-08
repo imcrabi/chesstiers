@@ -96,7 +96,7 @@ python tests/cinematic-browser.test.py
 
 ## Release History
 
-### v1.1.1
+### v1.0.2
 
 - Locked the ranking to ARS 2.1 and the PRD v0.5 candidate dataset.
 - Removed the alternate calculation and distribution selectors and Daily opt-out.
