@@ -1,6 +1,6 @@
 # Chess Tiers
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Version](https://img.shields.io/badge/version-1.0.1-blue)
 ![Platform](https://img.shields.io/badge/platform-Chrome-green)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-orange)
 ![Chess.com](https://img.shields.io/badge/Chess.com-Compatible-81b64c)
