@@ -1,7 +1,7 @@
 /**
- * Chess Tiers — ARS 2.0 적응형 레이팅 환산 및 18단계 티어 판정 엔진
+ * Chess Tiers — ARS 2.1 적응형 레이팅 환산 및 18단계 티어 판정 엔진
  *
- * Chess_Tiers_PRD.md v0.4 섹션 2, 3, 4 구현:
+ * Chess_Tiers_PRD.md v0.5 섹션 2, 3, 4 구현:
  * - 유효 종목 필터링: Rapid(20판), Blitz(30판), Bullet(30판), Daily(10판)
  * - 최근 활동 기준: 실시간 90일, Daily 180일
  * - RD <= 100 (누락 시 보수적 대체 RD = 100, 0으로 간주 금지)
@@ -33,8 +33,7 @@
   const RD_WEIGHT_CONSTANT = 2500; // w_i = 1 / (RD_i^2 + 2500)
 
   function getDataset(datasetId) {
-    const id = datasetId && Dist.DATASETS[datasetId] ? datasetId : Dist.DEFAULT_DATASET_ID;
-    return Dist.DATASETS[id];
+    return Dist.DATASETS[Dist.DEFAULT_DATASET_ID];
   }
 
   /**
@@ -85,7 +84,7 @@
     const first = points[0];
     const last = points[points.length - 1];
     if (percentile <= first[1]) return first[0];
-    if (percentile >= last[1]) return last[0];
+    if (percentile > last[1]) return last[0];
 
     // 좌측 경계 탐색 (평탄 구간에서 최소 x 선택)
     let lo = 0;
@@ -123,7 +122,7 @@
       return Object.freeze({
         ...tier,
         minCtRating: exactRating,
-        minCtRatingDisplay: Math.round(exactRating),
+        minCtRatingDisplay: Math.ceil(exactRating),
         isPrdUnverifiedTail:
           dataset.id === "prd_v0_4_approx" && tier.prdApproxRapid === null,
       });
@@ -212,7 +211,7 @@
   }
 
   /**
-   * Chess.com PubAPI `/player/{username}/stats` JSON을 기반으로 ARS 2.0 통합 CT Rating 및 티어 계산
+   * Chess.com PubAPI `/player/{username}/stats` JSON을 기반으로 ARS 2.1 통합 CT Rating 및 티어 계산
    *
    * options:
    * - datasetId: 분포 데이터셋 ID
@@ -223,7 +222,7 @@
   function evaluatePubApiStats(statsJson, options) {
     const opts = options || {};
     const dataset = getDataset(opts.datasetId);
-    const includeDaily = opts.includeDaily !== false;
+    const includeDaily = true;
     const nowMs = typeof opts.nowMs === "number" ? opts.nowMs : Date.now();
     const rapidPoints = dataset.modes.rapid.points;
 
@@ -248,7 +247,7 @@
         continue;
       }
 
-      if (!block || !block.last || typeof block.last.rating !== "number") {
+      if (!block || !block.last || !Number.isFinite(block.last.rating) || block.last.rating <= 0) {
         modeBreakdown.push({
           mode,
           label: rule.label,
@@ -285,11 +284,10 @@
       } else if (hasActualRd && rd > rule.maxRd) {
         reasonCode = "HIGH_RD";
         reasonText = `RD too high (${rd} > ${rule.maxRd})`;
-      } else if (
-        !opts.ignoreActivityWindow &&
-        daysSinceLastGame !== null &&
-        daysSinceLastGame > rule.activeDays
-      ) {
+      } else if (daysSinceLastGame === null || !Number.isFinite(daysSinceLastGame) || daysSinceLastGame < -0.01) {
+        reasonCode = "UNKNOWN_ACTIVITY";
+        reasonText = "Activity date unavailable";
+      } else if (daysSinceLastGame > rule.activeDays) {
         reasonCode = "INACTIVE";
         reasonText = `Inactive for ${rule.activeDays} days (last played ${Math.floor(daysSinceLastGame)} days ago)`;
       }
@@ -347,7 +345,7 @@
       weightedSum += m.rer * m.weight;
       totalWeight += m.weight;
     }
-    const ctRating = weightedSum / totalWeight;
+    const ctRating = eligibleModes.length === 1 ? eligibleModes[0].rer : weightedSum / totalWeight;
     for (const m of eligibleModes) {
       m.weightShare = m.weight / totalWeight;
     }
@@ -374,6 +372,9 @@
       pointsToNextTier,
       eligibleCount: eligibleModes.length,
       hasApproximateMode: eligibleModes.some((m) => m.isApproximate),
+      isEstimated: eligibleModes.some(m => m.isApproximate || m.rdFallback || m.outOfRange),
+      rulesetVersion: "0.5",
+      datasetVersion: "crhq-2026-07-candidate",
       hasRdFallback: eligibleModes.some((m) => m.rdFallback),
       modes: modeBreakdown,
       datasetId: dataset.id,
@@ -385,27 +386,23 @@
   /**
    * 게임 종료 후 레이팅 변동 비교 -> 승급 / 강등 / 유지 판정
    */
-  function compareTierChange(mode, oldRating, newRating, datasetId) {
-    if (
-      typeof oldRating !== "number" ||
-      typeof newRating !== "number" ||
-      !Number.isFinite(oldRating) ||
-      !Number.isFinite(newRating)
-    ) {
-      return null;
+  // Only compare independently observed, game-matched full snapshots.
+  function compareGameSnapshots(beforeStats, afterStats, mode, oldRating, newRating, nowMs = Date.now()) {
+    if (!SUPPORTED_MODES.includes(mode) || !beforeStats || !afterStats) return null;
+    const b = beforeStats[MODE_RULES[mode].apiKey], a = afterStats[MODE_RULES[mode].apiKey];
+    const count = x => (x?.record?.win || 0) + (x?.record?.loss || 0) + (x?.record?.draw || 0);
+    if (b?.last?.rating !== oldRating || a?.last?.rating !== newRating || count(a) !== count(b)+1 || !(a.last.date >= b.last.date)) return null;
+    for (const m of SUPPORTED_MODES) {
+      if (m === mode) continue;
+      const x=beforeStats[MODE_RULES[m].apiKey], y=afterStats[MODE_RULES[m].apiKey];
+      if (count(x)!==count(y) || x?.last?.rating!==y?.last?.rating || x?.last?.rd!==y?.last?.rd || x?.last?.date!==y?.last?.date) return null;
     }
-    const before = evaluateSingleMode(mode, oldRating, datasetId);
-    const after = evaluateSingleMode(mode, newRating, datasetId);
-    if (!before.tier || !after.tier) return null;
-
-    // rankIndex가 작을수록 높은 티어 (0+ = 0, 5- = 17)
-    if (after.tier.rankIndex < before.tier.rankIndex) {
-      return { direction: "PROMOTED", before: before.tier, after: after.tier };
-    }
-    if (after.tier.rankIndex > before.tier.rankIndex) {
-      return { direction: "DEMOTED", before: before.tier, after: after.tier };
-    }
-    return { direction: "SAME", before: before.tier, after: after.tier };
+    const before=evaluatePubApiStats(beforeStats,{nowMs}), after=evaluatePubApiStats(afterStats,{nowMs});
+    if (!before.tier || !after.tier || before.isEstimated || after.isEstimated) return null;
+    if (before.modes.filter(m=>m.eligible).map(m=>m.mode).join()!==after.modes.filter(m=>m.eligible).map(m=>m.mode).join()) return null;
+    if (!before.modes.find(m=>m.mode===mode)?.eligible) return null;
+    const direction=after.tier.rankIndex<before.tier.rankIndex?"PROMOTED":after.tier.rankIndex>before.tier.rankIndex?"DEMOTED":"SAME";
+    return {direction,before:before.tier,after:after.tier,beforeCT:before.ctRating,afterCT:after.ctRating};
   }
 
   return Object.freeze({
@@ -422,6 +419,6 @@
     getTierForPercentile,
     evaluateSingleMode,
     evaluatePubApiStats,
-    compareTierChange,
+    compareGameSnapshots,
   });
 });

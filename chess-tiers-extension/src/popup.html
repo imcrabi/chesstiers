@@ -13,7 +13,7 @@
         <img src="../icons/icon48.png" alt="Chess Tiers" class="brand-icon" />
         <div>
           <div class="brand-title">Chess Tiers</div>
-          <div class="brand-sub">ARS 2.0 · 18 tiers (0+ to 5-)</div>
+          <div class="brand-sub">ARS 2.1 · 18 tiers (0+ to 5-)</div>
         </div>
       </div>
       <label class="switch" title="Enable extension">
@@ -30,26 +30,7 @@
 
     <!-- Tab 1: Settings -->
     <section id="panel-settings" class="panel active">
-      <div class="card">
-        <div class="field-label">Rating Calculation</div>
-        <div class="segmented" id="calc-mode-group">
-          <button type="button" class="seg-btn" data-value="ars">ARS 2.0 Unified</button>
-          <button type="button" class="seg-btn" data-value="single">Single Mode</button>
-        </div>
-        <p class="hint" id="calc-mode-hint">
-          Uses the Chess.com public API to calculate an RD-weighted CT Rating from eligible Rapid, Blitz, Bullet, and Daily ratings.
-        </p>
-      </div>
-
-      <div class="card">
-        <div class="field-label">Rating Distribution Dataset</div>
-        <select id="opt-dataset" class="select">
-          <option value="chessratinghq_2026_07">Empirical Active Distribution (2026-07)</option>
-          <option value="prd_v0_4_approx">PRD v0.4 Approximation (Section 4.2)</option>
-        </select>
-        <p class="hint" id="dataset-hint"></p>
-      </div>
-
+      <div class="card"><div class="field-label">ARS 2.1 · PRD v0.5</div><p class="hint">One fixed ranking system for every player. Candidate calibration, not official Chess.com percentiles. Daily and missing RD are estimated.</p><button class="btn-secondary" id="btn-preview" type="button">Preview promotion animation</button></div>
       <div class="card toggle-list">
         <div class="toggle-row">
           <div>
@@ -84,28 +65,7 @@
           </label>
         </div>
 
-        <div class="toggle-row">
-          <div>
-            <div class="toggle-title">Show Estimated Tiers</div>
-            <div class="toggle-desc">Show an estimated tier (~) for provisional accounts</div>
-          </div>
-          <label class="switch small">
-            <input type="checkbox" id="opt-provisionalFallback" />
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="toggle-row">
-          <div>
-            <div class="toggle-title">Include Daily in ARS</div>
-            <div class="toggle-desc">Uses an approximate distribution for eligible Daily ratings (10+ games, active within 180 days)</div>
-          </div>
-          <label class="switch small">
-            <input type="checkbox" id="opt-includeDaily" />
-            <span class="slider"></span>
-          </label>
-        </div>
-
+        <div class="toggle-row"><div><div class="toggle-title">Promotion Animation</div><div class="toggle-desc">Cinematic reveal for verified ARS promotions</div></div><label class="switch small"><input type="checkbox" id="opt-promotionAnimation"/><span class="slider"></span></label></div>
         <div class="toggle-row">
           <div>
             <div class="toggle-title">Profile and Preview Tiers</div>
@@ -143,7 +103,7 @@
       </form>
       <div id="lookup-result" class="lookup-result">
         <div class="empty-state">
-          Enter a username to calculate their ARS 2.0 CT Rating and tier using the Chess.com public API.
+          Enter a username to calculate their ARS 2.1 CT Rating and tier using the Chess.com public API.
         </div>
       </div>
     </section>
@@ -173,6 +133,7 @@
 
   <script src="distributions.js"></script>
   <script src="ars.js"></script>
+  <script src="promotion.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

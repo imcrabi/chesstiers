@@ -12,13 +12,14 @@ with sync_playwright() as pw:
     page.set_content(re.sub(r'<script src="[^\"]+"></script>', '', (root/'popup.html').read_text()))
     page.add_style_tag(path=root/'popup.css')
     page.evaluate('''window.chrome = {storage:{sync:{get(defaults,cb){cb(defaults)},set(){}}},runtime:{lastError:null,sendMessage(msg,cb){if(msg.type==='CLEAR_CACHE')return cb({ok:true,cleared:3});if(msg.username==='missing')return cb({ok:false,error:'Account not found'});cb({ok:true,username:msg.username,stats:{chess_rapid:{last:{rating:1100,rd:60,date:Math.floor(Date.now()/1000)},record:{win:30,loss:30}}}})}}};''')
-    for name in ['distributions.js','ars.js','popup.js']:
+    for name in ['distributions.js','ars.js','promotion.js','popup.js']:
         page.add_script_tag(path=root/name)
     assert page.locator('html').get_attribute('lang') == 'en'
     page.get_by_role('button',name='Clear PubAPI Cache').click()
     assert 'Cleared 3 cached entries' in page.locator('#status-msg').inner_text()
     page.get_by_role('tab',name='Tier Table').click()
     assert page.locator('#tier-table-body tr').count() == 18
+    assert page.locator('#tier-table-body svg').count() == 18
     assert 'No minimum' in page.locator('#tier-table-body').inner_text()
     page.get_by_role('tab',name='Lookup').click()
     page.locator('#lookup-username').fill('missing')

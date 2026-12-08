@@ -150,10 +150,6 @@
   // Daily <-> Rapid 대응점 (ChessGoals 2026 비교표 기반 참고 근사 매핑)
   // [dailyRating, equivalentRapidRating]
   const DAILY_TO_RAPID_ANCHORS = [
-    [100, 100],
-    [400, 320],
-    [650, 520],
-    [850, 690],
     [1095, 905],
     [1150, 985],
     [1200, 1065],
@@ -171,9 +167,6 @@
     [1840, 1895],
     [1895, 1955],
     [1950, 2015],
-    [2100, 2180],
-    [2300, 2380],
-    [2650, 2763],
   ];
 
   // 단조 선형 보간 유틸 (distributions 내부에서 Daily CDF 생성용)
@@ -202,9 +195,6 @@
         const prevP = out[out.length - 1][1];
         out.push([dailyR, Math.max(prevP, p)]);
       }
-    }
-    if (out[out.length - 1][1] < 100) {
-      out.push([2700, 100.0]);
     }
     return out;
   }
@@ -262,10 +252,10 @@
   }
 
   const DATASETS = Object.freeze({
-    chessratinghq_2026_07: Object.freeze({
-      id: "chessratinghq_2026_07",
-      name: "Empirical Active Distribution (2026-07)",
-      shortName: "Empirical 2026-07",
+    prd_v0_5: Object.freeze({
+      id: "prd_v0_5",
+      name: "PRD v0.5 · Candidate calibration",
+      shortName: "PRD v0.5",
       asOf: "2026-07-24",
       source: "Chess Rating HQ + approximate Daily mapping from ChessGoals",
       sourceUrl: "https://chessratinghq.com/methodology",
@@ -298,6 +288,6 @@
     THEME,
     TIERS,
     DATASETS,
-    DEFAULT_DATASET_ID: "chessratinghq_2026_07",
+    DEFAULT_DATASET_ID: "prd_v0_5",
   });
 });

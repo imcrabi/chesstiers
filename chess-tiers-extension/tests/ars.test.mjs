@@ -31,31 +31,13 @@ test("1. 모든 데이터셋 4종목 CDF 단조성 검증", () => {
   }
 });
 
-test("2. PRD v0.4 섹션 4.2 Rapid 근사 경계값 일치 검증", () => {
-  const expected = {
-    "0-": 1800,
-    "1+": 1667,
-    "1": 1560,
-    "1-": 1400,
-    "2+": 1280,
-    "2": 1200,
-    "2-": 1100,
-    "3+": 1000,
-    "3": 867,
-    "3-": 743,
-    "4+": 629,
-    "4": 533,
-    "4-": 444,
-  };
-  const thresholds = ARS.getTierThresholds("prd_v0_4_approx");
-  for (const [label, expRating] of Object.entries(expected)) {
-    const row = thresholds.find((t) => t.label === label);
-    assert.ok(row, `티어 ${label} 누락`);
-    assert.equal(
-      row.minCtRatingDisplay,
-      expRating,
-      `PRD ${label} 경계 불일치: got ${row.minCtRatingDisplay}, expected ${expRating}`
-    );
+test("2. PRD v0.5 fixed thresholds, all 18 boundaries", () => {
+  const expected=[2366,2151,2067,1915,1810,1649,1505,1428,1259,1141,972,833,714,599,496,392,273,"No minimum"];
+  const actual=ARS.getTierThresholds("prd_v0_4_approx");
+  assert.deepEqual(actual.map(t=>t.minCtRatingDisplay),expected);
+  for (const t of actual.slice(0,-1)) {
+    assert.equal(ARS.getTierForRating(t.minCtRatingDisplay).label,t.label);
+    assert.notEqual(ARS.getTierForRating(t.minCtRatingDisplay-1).label,t.label);
   }
 });
 
@@ -79,7 +61,7 @@ test("4. Rapid만 / Daily만 / Rapid+Daily / 4종목 전체 환산 검증", () =
   );
   assert.equal(rapidOnly.status, "QUALIFIED");
   assert.equal(rapidOnly.ctRating, 1200);
-  assert.equal(rapidOnly.tier.label, "2");
+  assert.equal(rapidOnly.tier.label, "3+");
   assert.equal(rapidOnly.eligibleCount, 1);
 
   // Daily only (150일 전 활동 -> Daily 180일 기준 충족)
@@ -92,6 +74,7 @@ test("4. Rapid만 / Daily만 / Rapid+Daily / 4종목 전체 환산 검증", () =
   assert.equal(dailyOnly.status, "QUALIFIED");
   assert.equal(dailyOnly.eligibleCount, 1);
   assert.ok(dailyOnly.tier !== null);
+  assert.equal(dailyOnly.isEstimated,true);
 
   // 4종목 + 변형 체스/퍼즐 무시
   const allFour = ARS.evaluatePubApiStats(
@@ -155,26 +138,27 @@ test("6. 최소 경기 수 미달, RD 초과, 비활성 종목 제외 및 UNRANK
   assert.equal(provisional.modes.find((m) => m.mode === "daily").reasonCode, "INACTIVE");
 });
 
-test("7. 반올림 전 값으로 경계 판정 검증 (PRD 3.2)", () => {
-  // prd_v0_4_approx에서 티어 2 경계는 정확히 1200
-  const justBelow = ARS.getTierForRating(1199.7, "prd_v0_4_approx");
-  const exact = ARS.getTierForRating(1200.0, "prd_v0_4_approx");
-  assert.equal(justBelow.label, "2-");
-  assert.equal(exact.label, "2");
+test("7. Raw CT compared before rounding; old options cannot change rules", () => {
+  assert.equal(ARS.getTierForRating(495.1,"prd_v0_4_approx").label,"5+");
+  assert.equal(ARS.getTierForRating(496).label,"4-");
+  const data={chess_daily:{last:{rating:1500,rd:50,date:recentSec},record:{win:20}}};
+  assert.equal(ARS.evaluatePubApiStats(data,{includeDaily:false,nowMs:NOW}).eligibleCount,1);
+  assert.equal(ARS.getDataset("prd_v0_4_approx").id,"prd_v0_5");
 });
 
-test("8. 게임 종료 승급/하락 비교 검증", () => {
-  const promo = ARS.compareTierChange("rapid", 1195, 1205, "prd_v0_4_approx");
-  assert.equal(promo.direction, "PROMOTED");
-  assert.equal(promo.before.label, "2-");
-  assert.equal(promo.after.label, "2");
-
-  const demo = ARS.compareTierChange("rapid", 1205, 1195, "prd_v0_4_approx");
-  assert.equal(demo.direction, "DEMOTED");
-  assert.equal(demo.before.label, "2");
-  assert.equal(demo.after.label, "2-");
+test("8. ARS promotion requires matched full snapshots", () => {
+  const snap=(r,w,rd=50)=>({chess_rapid:{last:{rating:r,rd,date:recentSec},record:{win:w,loss:20}}});
+  const b=snap(490,20),a=snap(500,21);
+  assert.equal(ARS.compareGameSnapshots(b,a,"rapid",490,500,NOW).direction,"PROMOTED");
+  assert.equal(ARS.compareGameSnapshots(b,snap(500,22),"rapid",490,500,NOW),null);
+  assert.equal(ARS.compareGameSnapshots(b,snap(500,21,undefined),"rapid",491,500,NOW),null);
+  const b2={...b,chess_blitz:{last:{rating:1400,rd:50,date:recentSec},record:{win:40}}};
+  const a2={...a,chess_blitz:b2.chess_blitz};
+  assert.equal(ARS.compareGameSnapshots(b2,a2,"rapid",490,500,NOW).direction,"SAME");
+  assert.equal(ARS.compareGameSnapshots(b2,a,"rapid",490,500,NOW),null);
+  const missing=snap(490,20);delete missing.chess_rapid.last.rd;
+  assert.equal(ARS.compareGameSnapshots(missing,a,"rapid",490,500,NOW),null);
 });
-
 // 실측 데이터셋 18단계 경계 출력 (검증용)
 console.log("\n=== 실측 활성 분포 (chessratinghq_2026_07) 18단계 Rapid 기준 경계 ===");
 for (const t of ARS.getTierThresholds("chessratinghq_2026_07")) {

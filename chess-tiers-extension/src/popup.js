@@ -13,7 +13,7 @@
     datasetId: Dist.DEFAULT_DATASET_ID,
     includeDaily: true,
     hideOriginalRating: true,
-    provisionalFallback: true,
+    promotionAnimation: true,
     replaceChatRatings: true,
     showHoverCard: true,
     showListTiers: true,
@@ -23,16 +23,11 @@
   let state = { ...DEFAULT_SETTINGS };
 
   const elEnabled = document.getElementById("opt-enabled");
-  const elDataset = document.getElementById("opt-dataset");
-  const elDatasetHint = document.getElementById("dataset-hint");
-  const elCalcHint = document.getElementById("calc-mode-hint");
-  const segBtns = Array.from(document.querySelectorAll("#calc-mode-group .seg-btn"));
   const toggleIds = [
     "hideOriginalRating",
     "showHoverCard",
     "replaceChatRatings",
-    "provisionalFallback",
-    "includeDaily",
+    "promotionAnimation",
     "replaceProfileRatings",
     "showListTiers",
   ];
@@ -65,30 +60,16 @@
   function saveSetting(patch) {
     state = { ...state, ...patch };
     chrome.storage.sync.set(patch);
-    updateHints();
-  }
 
-  function updateHints() {
-    elCalcHint.textContent =
-      state.calcMode === "ars"
-        ? "Uses the Chess.com public API to calculate an RD-weighted CT Rating from eligible Rapid, Blitz, Bullet, and Daily ratings."
-        : "Converts the current game mode rating to a Rapid-equivalent rating without an API request.";
-
-    const ds = ARS.getDataset(state.datasetId);
-    elDatasetHint.textContent = `${ds.source} (as of ${ds.asOf})`;
   }
 
   function syncUiFromState() {
     elEnabled.checked = Boolean(state.enabled);
-    elDataset.value = state.datasetId;
-    segBtns.forEach((b) => {
-      b.classList.toggle("active", b.dataset.value === state.calcMode);
-    });
     toggleIds.forEach((key) => {
       const input = document.getElementById(`opt-${key}`);
       if (input) input.checked = Boolean(state[key]);
     });
-    updateHints();
+
     renderTierTable();
   }
 
@@ -97,18 +78,7 @@
     saveSetting({ enabled: elEnabled.checked });
   });
 
-  segBtns.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const val = btn.dataset.value;
-      segBtns.forEach((b) => b.classList.toggle("active", b.dataset.value === val));
-      saveSetting({ calcMode: val });
-    });
-  });
-
-  elDataset.addEventListener("change", () => {
-    saveSetting({ datasetId: elDataset.value });
-    renderTierTable();
-  });
+  document.getElementById('btn-preview').addEventListener('click',()=>window.open('preview.html','_blank'));
 
   toggleIds.forEach((key) => {
     const input = document.getElementById(`opt-${key}`);
@@ -150,6 +120,7 @@
       badge.dataset.sub = t.sub;
       badge.style.color = t.color;
       badge.textContent = t.label;
+      if(globalThis.ChessTiersCrests) badge.insertAdjacentHTML("afterbegin",globalThis.ChessTiersCrests.svg(t,{mono:true}));
       tdTier.appendChild(badge);
 
       const tdMinPct = document.createElement("td");
@@ -200,7 +171,8 @@
     badge.className = "lookup-tier-badge";
     if (evalRes.status === "QUALIFIED" && evalRes.tier) {
       badge.style.color = evalRes.tier.color;
-      badge.textContent = evalRes.tier.label;
+      badge.textContent = (evalRes.isEstimated ? "~" : "") + evalRes.tier.label;
+      if(globalThis.ChessTiersCrests) badge.insertAdjacentHTML("afterbegin",globalThis.ChessTiersCrests.svg(evalRes.tier,{mono:true}));
     } else {
       badge.style.color = "#8A91A3";
       badge.textContent = evalRes.status === "PROVISIONAL" ? "PROV" : "UNR";
@@ -220,7 +192,7 @@
     subLine.className = "lookup-sub";
     if (evalRes.status === "QUALIFIED") {
       const topPct = Math.max(0.01, 100 - evalRes.ctPercentile);
-      subLine.textContent = `Top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${evalRes.eligibleCount}${fromCache ? " (cached)" : ""}`;
+      subLine.textContent = `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${evalRes.eligibleCount}${fromCache ? " (cached)" : ""}`;
     } else {
       subLine.textContent = "No modes meet the eligibility requirements (minimum games, RD ≤ 100, recent activity)";
     }
@@ -338,7 +310,7 @@
 
   // 초기 설정 로드
   chrome.storage.sync.get(DEFAULT_SETTINGS, (stored) => {
-    state = { ...DEFAULT_SETTINGS, ...stored };
+    state = { ...DEFAULT_SETTINGS, ...stored, calcMode: "ars", datasetId: Dist.DEFAULT_DATASET_ID, includeDaily: true };
     syncUiFromState();
   });
 })();

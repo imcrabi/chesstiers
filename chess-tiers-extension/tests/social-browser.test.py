@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     page.evaluate(mock)
     page.evaluate("window.fixtureLocation = new URL('https://www.chess.com/member/alice')")
     page.add_style_tag(path=root/'src/content.css')
-    for js in ['distributions.js','ars.js','content.js']:
+    for js in ['distributions.js','ars.js','promotion.js','content.js']:
         source = (root/'src'/js).read_text()
         if js == 'content.js':
             source = source.replace('  "use strict";', '  "use strict"; const location = window.fixtureLocation; ', 1)
@@ -48,8 +48,8 @@ with sync_playwright() as pw:
     page.wait_for_function("!document.querySelector('.ct-profile-hero, .ct-social-preview, [data-ct-profile-stat]')")
     assert page.locator('.stat-section-user-rating').is_visible()
     page.evaluate("settingsListener({replaceProfileRatings:{newValue:true},showListTiers:{newValue:true},calcMode:{newValue:'single'}},'sync')")
-    page.wait_for_function("document.querySelector('.ct-profile-caption')?.textContent.includes('RAPID')")
-    assert page.locator('.ct-profile-hero .ct-badge-tag').count()==0
+    page.wait_for_function("document.querySelector('.ct-profile-caption')?.textContent.includes('ARS 2.1')")
+    assert page.locator('.ct-profile-hero .ct-badge-tag').count()==1
     page.evaluate("fixtureLocation.pathname='/leagues'; document.querySelector('main').innerHTML='<div class=\"league-standings\"><a href=\"/member/erin\">erin</a><span>999</span></div>'")
     page.wait_for_function("document.querySelector('.ct-social-list')?.getAttribute('aria-label').startsWith('erin ')")
     assert page.locator('.ct-profile-hero').count()==0
@@ -71,5 +71,5 @@ with sync_playwright() as pw:
     page.evaluate("settingsListener({enabled:{newValue:false}},'sync')")
     page.wait_for_function("!document.querySelector('[data-ct-badge]')")
     assert not errors, errors
-    print('PASS: profile hero, compact list, hidden preview, shared fetch cache, dynamic names, independent switches, single mode, SPA navigation, original league points, global cleanup')
+    print('PASS: profile hero, compact list, hidden preview, shared fetch cache, dynamic names, independent switches, legacy settings ignored, SPA navigation, original league points, global cleanup')
     browser.close()
