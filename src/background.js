@@ -97,7 +97,7 @@ async function fetchStatsFromPubApi(username) {
           ok: false,
           notFound: true,
           status: resp.status,
-          error: "계정을 찾을 수 없음",
+          error: "Account not found",
         };
       }
 
@@ -111,7 +111,7 @@ async function fetchStatsFromPubApi(username) {
           ok: false,
           rateLimited: resp.status === 429,
           status: resp.status,
-          error: resp.status === 429 ? "API 요청 제한(429)" : `API 서버 오류(${resp.status})`,
+          error: resp.status === 429 ? "API rate limit (429)" : `API server error (${resp.status})`,
         };
       }
 
@@ -144,12 +144,12 @@ async function fetchStatsFromPubApi(username) {
       return {
         ok: false,
         networkError: true,
-        error: err && err.message ? err.message : "네트워크 오류",
+        error: err && err.message ? err.message : "Network error",
       };
     }
   }
 
-  return { ok: false, error: "요청 실패" };
+  return { ok: false, error: "Request failed" };
 }
 
 function enqueuePubApiFetch(username, staleEntry) {
@@ -216,7 +216,7 @@ async function processQueue() {
 async function handleFetchPlayerStats(rawUsername, forceRefresh) {
   const username = normalizeUsername(rawUsername);
   if (!username) {
-    return { ok: false, error: "유효하지 않은 닉네임" };
+    return { ok: false, error: "Invalid username" };
   }
 
   let cached = memoryCache.get(username) || null;
@@ -250,7 +250,7 @@ async function handleClearCache() {
     }
     return { ok: true, cleared: keys.length };
   } catch (err) {
-    return { ok: false, error: err && err.message ? err.message : "초기화 실패" };
+    return { ok: false, error: err && err.message ? err.message : "Failed to clear cache" };
   }
 }
 
@@ -259,10 +259,10 @@ chrome.runtime.onInstalled.addListener(() => {
   const defaults = {
     enabled: true,
     calcMode: "ars",                 // "ars" (PRD ARS 2.0 통합) | "single" (현재 종목 즉시 환산)
-    datasetId: "chessratinghq_2026_07", // "chessratinghq_2026_07" | "prd_v0_4_approx"
+    datasetId: "prd_v0_5", // "chessratinghq_2026_07" | "prd_v0_4_approx"
     includeDaily: true,
     hideOriginalRating: true,        // 툴팁에서도 원본 숫자 레이팅 숨김 여부
-    provisionalFallback: true,       // PubAPI 미인정 계정에 현재 화면 레이팅 추정치(~티어) 표시 여부
+    promotionAnimation: true,       // PubAPI 미인정 계정에 현재 화면 레이팅 추정치(~티어) 표시 여부
     replaceChatRatings: true,        // 채팅 시작/종료 메시지의 레이팅 치환/숨김
     showHoverCard: true,             // 배지 호버 시 ARS 2.0 상세 툴팁 카드 표시
     showListTiers: true,
@@ -271,7 +271,7 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.sync.get(Object.keys(defaults), (existing) => {
     const toSet = {};
     for (const [k, v] of Object.entries(defaults)) {
-      if (existing[k] === undefined) toSet[k] = v;
+      if (existing[k] === undefined || ["calcMode","datasetId","includeDaily"].includes(k)) toSet[k] = v;
     }
     if (Object.keys(toSet).length > 0) {
       chrome.storage.sync.set(toSet);

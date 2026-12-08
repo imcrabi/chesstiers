@@ -150,10 +150,6 @@
   // Daily <-> Rapid 대응점 (ChessGoals 2026 비교표 기반 참고 근사 매핑)
   // [dailyRating, equivalentRapidRating]
   const DAILY_TO_RAPID_ANCHORS = [
-    [100, 100],
-    [400, 320],
-    [650, 520],
-    [850, 690],
     [1095, 905],
     [1150, 985],
     [1200, 1065],
@@ -171,9 +167,6 @@
     [1840, 1895],
     [1895, 1955],
     [1950, 2015],
-    [2100, 2180],
-    [2300, 2380],
-    [2650, 2763],
   ];
 
   // 단조 선형 보간 유틸 (distributions 내부에서 Daily CDF 생성용)
@@ -202,9 +195,6 @@
         const prevP = out[out.length - 1][1];
         out.push([dailyR, Math.max(prevP, p)]);
       }
-    }
-    if (out[out.length - 1][1] < 100) {
-      out.push([2700, 100.0]);
     }
     return out;
   }
@@ -262,12 +252,12 @@
   }
 
   const DATASETS = Object.freeze({
-    chessratinghq_2026_07: Object.freeze({
-      id: "chessratinghq_2026_07",
-      name: "실측 활성 분포 (2026-07)",
-      shortName: "실측 2026-07",
+    prd_v0_5: Object.freeze({
+      id: "prd_v0_5",
+      name: "PRD v0.5 · Candidate calibration",
+      shortName: "PRD v0.5",
       asOf: "2026-07-24",
-      source: "Chess Rating HQ (활성 24,965명 표본) + Daily ChessGoals 근사",
+      source: "Chess Rating HQ + approximate Daily mapping from ChessGoals",
       sourceUrl: "https://chessratinghq.com/methodology",
       sampleSize: { total: 24965, rapid: 13508, blitz: 9361, bullet: 5085 },
       modes: Object.freeze({
@@ -279,10 +269,10 @@
     }),
     prd_v0_4_approx: Object.freeze({
       id: "prd_v0_4_approx",
-      name: "PRD v0.4 근사 기준안",
-      shortName: "PRD v0.4 근사",
+      name: "PRD v0.4 Approximation",
+      shortName: "PRD v0.4 Approx.",
       asOf: "2026-12-07",
-      source: "Chess_Tiers_PRD.md v0.4 섹션 4.2 Rapid 지점 (꼬리 구간 참고 보완)",
+      source: "Chess_Tiers_PRD.md v0.4 Section 4.2 Rapid reference points (approximate tails)",
       sourceUrl: "",
       sampleSize: null,
       modes: Object.freeze({
@@ -298,6 +288,6 @@
     THEME,
     TIERS,
     DATASETS,
-    DEFAULT_DATASET_ID: "chessratinghq_2026_07",
+    DEFAULT_DATASET_ID: "prd_v0_5",
   });
 });

@@ -23,7 +23,7 @@ with sync_playwright() as pw:
     page.evaluate(mock)
     page.evaluate("window.fixtureLocation = new URL('https://www.chess.com/member/alice')")
     page.add_style_tag(path=root/'src/content.css')
-    for js in ['distributions.js','ars.js','content.js']:
+    for js in ['distributions.js','ars.js','promotion.js','content.js']:
         source = (root/'src'/js).read_text()
         if js == 'content.js':
             source = source.replace('  "use strict";', '  "use strict"; const location = window.fixtureLocation; ', 1)
@@ -48,14 +48,28 @@ with sync_playwright() as pw:
     page.wait_for_function("!document.querySelector('.ct-profile-hero, .ct-social-preview, [data-ct-profile-stat]')")
     assert page.locator('.stat-section-user-rating').is_visible()
     page.evaluate("settingsListener({replaceProfileRatings:{newValue:true},showListTiers:{newValue:true},calcMode:{newValue:'single'}},'sync')")
-    page.wait_for_function("document.querySelector('.ct-profile-caption')?.textContent.includes('RAPID')")
-    assert page.locator('.ct-profile-hero .ct-badge-tag').count()==0
+    page.wait_for_function("document.querySelector('.ct-profile-caption')?.textContent.includes('ARS 2.1')")
+    assert page.locator('.ct-profile-hero .ct-badge-tag').count()==1
     page.evaluate("fixtureLocation.pathname='/leagues'; document.querySelector('main').innerHTML='<div class=\"league-standings\"><a href=\"/member/erin\">erin</a><span>999</span></div>'")
     page.wait_for_function("document.querySelector('.ct-social-list')?.getAttribute('aria-label').startsWith('erin ')")
     assert page.locator('.ct-profile-hero').count()==0
     assert page.get_by_text('999',exact=True).is_visible()
+    # Regression: Korean URL and a completely unknown nickname class, inside a user-card.
+    page.evaluate("""fixtureLocation.pathname='/ko/member/newplayer'; document.querySelector('main').innerHTML='<div class="user-card" style="display:flex;align-items:center"><img width="100" height="100"><div class="renamed-heading" style="font-size:28px">NewPlayer</div><span>국기</span><button>프로필 편집</button></div>'""")
+    page.wait_for_function("document.querySelector('.ct-profile-hero')?.getAttribute('aria-label').startsWith('newplayer ')")
+    assert page.locator('.renamed-heading + .ct-profile-hero').is_visible()
+    page.wait_for_function("!document.querySelector('.ct-profile-hero').hasAttribute('aria-busy')")
+    # Header not yet loaded: show URL-based fallback, then relocate when nickname appears.
+    page.evaluate("""fixtureLocation.pathname='/ko/member/faileduser'; document.querySelector('main').innerHTML='<div>프로필 로딩 중</div>'""")
+    page.wait_for_selector('main > .ct-profile-fallback')
+    assert page.locator('.ct-profile-fallback').is_visible()
+    page.wait_for_function("document.querySelector('.ct-profile-detail')?.textContent === 'API request failed'")
+    page.evaluate("document.querySelector('main').insertAdjacentHTML('beforeend','<div class=unknown-title>faileduser</div>')")
+    page.wait_for_selector('.unknown-title + .ct-profile-hero')
+    assert page.locator('.ct-profile-hero').count()==1
+    assert page.locator('.ct-profile-fallback').count()==0
     page.evaluate("settingsListener({enabled:{newValue:false}},'sync')")
     page.wait_for_function("!document.querySelector('[data-ct-badge]')")
     assert not errors, errors
-    print('PASS: profile hero, compact list, hidden preview, shared fetch cache, dynamic names, independent switches, single mode, SPA navigation, original league points, global cleanup')
+    print('PASS: profile hero, compact list, hidden preview, shared fetch cache, dynamic names, independent switches, legacy settings ignored, SPA navigation, original league points, global cleanup')
     browser.close()

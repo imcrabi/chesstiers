@@ -452,3 +452,5 @@ body {
   color: var(--muted);
   padding-top: 2px;
 }
+
+.mini-tier,.lookup-tier-badge{gap:5px}.mini-tier svg{width:15px;height:15px}.lookup-tier-badge svg{width:32px;height:32px}

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -13,48 +13,29 @@
         <img src="../icons/icon48.png" alt="Chess Tiers" class="brand-icon" />
         <div>
           <div class="brand-title">Chess Tiers</div>
-          <div class="brand-sub">ARS 2.0 · 18단계 티어 (0+ ~ 5-)</div>
+          <div class="brand-sub">ARS 2.1 · 18 tiers (0+ to 5-)</div>
         </div>
       </div>
-      <label class="switch" title="확장프로그램 활성화">
+      <label class="switch" title="Enable extension">
         <input type="checkbox" id="opt-enabled" />
         <span class="slider"></span>
       </label>
     </header>
 
     <nav class="tabs" role="tablist">
-      <button class="tab active" data-tab="settings" role="tab" aria-selected="true">설정</button>
-      <button class="tab" data-tab="lookup" role="tab" aria-selected="false">티어 조회</button>
-      <button class="tab" data-tab="table" role="tab" aria-selected="false">18단계 기준표</button>
+      <button class="tab active" data-tab="settings" role="tab" aria-selected="true">Settings</button>
+      <button class="tab" data-tab="lookup" role="tab" aria-selected="false">Lookup</button>
+      <button class="tab" data-tab="table" role="tab" aria-selected="false">Tier Table</button>
     </nav>
 
-    <!-- 탭 1: 설정 -->
+    <!-- Tab 1: Settings -->
     <section id="panel-settings" class="panel active">
-      <div class="card">
-        <div class="field-label">티어 계산 방식</div>
-        <div class="segmented" id="calc-mode-group">
-          <button type="button" class="seg-btn" data-value="ars">ARS 2.0 통합</button>
-          <button type="button" class="seg-btn" data-value="single">현재 종목 환산</button>
-        </div>
-        <p class="hint" id="calc-mode-hint">
-          Chess.com 공개 API로 Rapid·Blitz·Bullet·Daily 유효 종목을 모아 RD 가중 평균 CT Rating을 산출합니다.
-        </p>
-      </div>
-
-      <div class="card">
-        <div class="field-label">분포 기준 데이터셋</div>
-        <select id="opt-dataset" class="select">
-          <option value="chessratinghq_2026_07">실측 활성 분포 (2026-07 · 24,965명 표본)</option>
-          <option value="prd_v0_4_approx">PRD v0.4 근사 기준안 (4.2장)</option>
-        </select>
-        <p class="hint" id="dataset-hint"></p>
-      </div>
-
+      <div class="card"><div class="field-label">ARS 2.1 · PRD v0.5</div><p class="hint">One fixed ranking system for every player. Candidate calibration, not official Chess.com percentiles. Daily and missing RD are estimated.</p><button class="btn-secondary" id="btn-preview" type="button">Preview promotion animation</button></div>
       <div class="card toggle-list">
         <div class="toggle-row">
           <div>
-            <div class="toggle-title">원본 숫자 레이팅 완전 숨김</div>
-            <div class="toggle-desc">호버 카드에서도 숫자 점수 숨김</div>
+            <div class="toggle-title">Hide Numerical Ratings</div>
+            <div class="toggle-desc">Hide numerical ratings in hover cards too</div>
           </div>
           <label class="switch small">
             <input type="checkbox" id="opt-hideOriginalRating" />
@@ -64,8 +45,8 @@
 
         <div class="toggle-row">
           <div>
-            <div class="toggle-title">호버 ARS 상세 카드</div>
-            <div class="toggle-desc">배지에 마우스를 올리면 종목별 분석 표시</div>
+            <div class="toggle-title">ARS Hover Details</div>
+            <div class="toggle-desc">Hover over a badge for a breakdown by mode</div>
           </div>
           <label class="switch small">
             <input type="checkbox" id="opt-showHoverCard" />
@@ -75,8 +56,8 @@
 
         <div class="toggle-row">
           <div>
-            <div class="toggle-title">채팅창 레이팅 메시지 숨김</div>
-            <div class="toggle-desc">게임 시작·종료 시 채팅 레이팅 노출 차단</div>
+            <div class="toggle-title">Hide Rating Messages in Chat</div>
+            <div class="toggle-desc">Hide ratings in game-start and game-end chat messages</div>
           </div>
           <label class="switch small">
             <input type="checkbox" id="opt-replaceChatRatings" />
@@ -84,32 +65,11 @@
           </label>
         </div>
 
+        <div class="toggle-row"><div><div class="toggle-title">Promotion Animation</div><div class="toggle-desc">Cinematic reveal for verified ARS promotions</div></div><label class="switch small"><input type="checkbox" id="opt-promotionAnimation"/><span class="slider"></span></label></div>
         <div class="toggle-row">
           <div>
-            <div class="toggle-title">미인정 계정 추정 티어 표시</div>
-            <div class="toggle-desc">PROVISIONAL 시 화면 레이팅 기준 ~티어 표시</div>
-          </div>
-          <label class="switch small">
-            <input type="checkbox" id="opt-provisionalFallback" />
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="toggle-row">
-          <div>
-            <div class="toggle-title">Daily 종목 ARS 합산 포함</div>
-            <div class="toggle-desc">10판 이상·180일 이내 활동 시 근사 분포로 반영</div>
-          </div>
-          <label class="switch small">
-            <input type="checkbox" id="opt-includeDaily" />
-            <span class="slider"></span>
-          </label>
-        </div>
-
-        <div class="toggle-row">
-          <div>
-            <div class="toggle-title">프로필 · 미리보기 티어 표시</div>
-            <div class="toggle-desc">프로필 대형 티어 및 사용자 미리보기 배지</div>
+            <div class="toggle-title">Profile and Preview Tiers</div>
+            <div class="toggle-desc">Large profile panel and player preview badges</div>
           </div>
           <label class="switch small">
             <input type="checkbox" id="opt-replaceProfileRatings" />
@@ -117,48 +77,48 @@
           </label>
         </div>
         <div class="toggle-row">
-          <div><div class="toggle-title">사용자 목록 티어 표시</div><div class="toggle-desc">리더보드 · 친구 · 리그 닉네임 옆 배지</div></div>
+          <div><div class="toggle-title">User List Tiers</div><div class="toggle-desc">Badges beside usernames in leaderboards, friends, and leagues</div></div>
           <label class="switch small"><input type="checkbox" id="opt-showListTiers" /><span class="slider"></span></label>
         </div>
       </div>
 
       <div class="footer-actions">
-        <button type="button" id="btn-clear-cache" class="btn-secondary">PubAPI 캐시 초기화</button>
+        <button type="button" id="btn-clear-cache" class="btn-secondary">Clear PubAPI Cache</button>
         <span id="status-msg" class="status-msg"></span>
       </div>
     </section>
 
-    <!-- 탭 2: 티어 조회 -->
+    <!-- Tab 2: Tier Lookup -->
     <section id="panel-lookup" class="panel">
       <form id="lookup-form" class="lookup-form">
         <input
           type="text"
           id="lookup-username"
           class="input"
-          placeholder="Chess.com 닉네임 (예: hikaru)"
+          placeholder="Chess.com username (e.g. hikaru)"
           autocomplete="off"
           spellcheck="false"
         />
-        <button type="submit" id="btn-lookup" class="btn-primary">조회</button>
+        <button type="submit" id="btn-lookup" class="btn-primary">Look up</button>
       </form>
       <div id="lookup-result" class="lookup-result">
         <div class="empty-state">
-          닉네임을 입력하면 Chess.com 공개 API로 ARS 2.0 CT Rating과 18단계 티어를 계산합니다.
+          Enter a username to calculate their ARS 2.1 CT Rating and tier using the Chess.com public API.
         </div>
       </div>
     </section>
 
-    <!-- 탭 3: 18단계 기준표 -->
+    <!-- Tab 3: Tier Table -->
     <section id="panel-table" class="panel">
       <div class="table-meta" id="table-meta"></div>
       <div class="table-wrap">
         <table class="tier-table">
           <thead>
             <tr>
-              <th>티어</th>
-              <th class="num">최소 백분위</th>
-              <th class="num">상위 비율</th>
-              <th class="num">Rapid 기준</th>
+              <th>Tier</th>
+              <th class="num">Min. Percentile</th>
+              <th class="num">Top %</th>
+              <th class="num">Rapid Cutoff</th>
             </tr>
           </thead>
           <tbody id="tier-table-body"></tbody>
@@ -167,12 +127,13 @@
     </section>
 
     <footer class="disclaimer">
-      비공식 확장프로그램 · Chess.com과 공식 제휴 없음
+      Unofficial extension · Not affiliated with Chess.com
     </footer>
   </div>
 
   <script src="distributions.js"></script>
   <script src="ars.js"></script>
+  <script src="promotion.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

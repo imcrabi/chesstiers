@@ -2,7 +2,7 @@
  * Chess Tiers — Chess.com Content Script
  *
  * 2026년 최신 Chess.com DOM 구조와 레거시 구조를 모두 지원하며,
- * 레이팅 숫자 대신 Chess Tiers PRD v0.4의 18단계 티어(0+ ~ 5-) 및 ARS 2.0 배지를 표시한다.
+ * 레이팅 숫자 대신 Chess Tiers PRD v0.5의 18단계 티어(0+ ~ 5-) 및 ARS 2.1 배지를 표시한다.
  */
 (() => {
   "use strict";
@@ -17,7 +17,7 @@
     datasetId: Dist.DEFAULT_DATASET_ID,
     includeDaily: true,
     hideOriginalRating: true,
-    provisionalFallback: true,
+    promotionAnimation: true,
     replaceChatRatings: true,
     showHoverCard: true,
     replaceProfileRatings: true,
@@ -68,6 +68,7 @@
     const span = document.createElement("span");
     span.className = "ct-badge-icon";
     span.setAttribute("aria-hidden", "true");
+    if (tier && globalThis.ChessTiersCrests) { span.innerHTML = globalThis.ChessTiersCrests.svg(tier, {mono:true}); return span; }
 
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
@@ -234,92 +235,21 @@
 
   // ---------- 티어 계산 결과 조합 ----------
   function resolveBadgeModel({ username, rawRating, mode }) {
-    const singleEval = ARS.evaluateSingleMode(mode, rawRating, settings.datasetId);
-
-    if (settings.calcMode === "ars" && username) {
-      const cached = getCachedStats(username);
-      if (!cached) {
-        requestPlayerStats(username);
-        // API 응답 대기 중에는 현재 종목 환산값을 임시 표시
-        return {
-          displayLabel: singleEval.tier ? singleEval.tier.label : "UNRANKED",
-          tier: singleEval.tier,
-          isApprox: true,
-          isPendingArs: true,
-          isUnranked: !singleEval.tier,
-          username,
-          mode,
-          singleEval,
-          arsEval: null,
-        };
-      }
-
-      if (cached.ok && cached.stats) {
-        const arsEval = ARS.evaluatePubApiStats(cached.stats, {
-          datasetId: settings.datasetId,
-          includeDaily: settings.includeDaily,
-        });
-
-        if (arsEval.status === "QUALIFIED" && arsEval.tier) {
-          return {
-            displayLabel: arsEval.tier.label,
-            tier: arsEval.tier,
-            isApprox: false,
-            isPendingArs: false,
-            isUnranked: false,
-            username,
-            mode,
-            singleEval,
-            arsEval,
-          };
-        }
-
-        // PubAPI 유효 조건 미달(UNRANKED / PROVISIONAL)
-        if (settings.provisionalFallback && singleEval.tier) {
-          return {
-            displayLabel: `~${singleEval.tier.label}`,
-            tier: singleEval.tier,
-            isApprox: true,
-            isPendingArs: false,
-            isUnranked: false,
-            provisionalStatus: arsEval.status,
-            username,
-            mode,
-            singleEval,
-            arsEval,
-          };
-        }
-
-        return {
-          displayLabel: arsEval.status === "PROVISIONAL" ? "PROV" : "UNRANKED",
-          tier: null,
-          isApprox: false,
-          isPendingArs: false,
-          isUnranked: true,
-          provisionalStatus: arsEval.status,
-          username,
-          mode,
-          singleEval,
-          arsEval,
-        };
-      }
-    }
-
-    // 단일 종목 환산 모드 또는 PubAPI 불가 시
-    return {
-      displayLabel: singleEval.tier ? singleEval.tier.label : "UNRANKED",
-      tier: singleEval.tier,
-      isApprox: settings.calcMode === "ars",
-      isPendingArs: false,
-      isUnranked: !singleEval.tier,
-      username,
-      mode,
-      singleEval,
-      arsEval: null,
-    };
+    return resolveSocialModel(username, mode);
   }
 
   // ---------- 배지 DOM 생성/업데이트 ----------
+  function buildInlineTierElement(tier, labelText) {
+    const wrap = document.createElement("span");
+    wrap.className = "ct-inline-tier";
+    wrap.appendChild(createTierGlyph(tier));
+    const text = document.createElement("span");
+    text.className = "ct-inline-tier-label";
+    text.textContent = labelText || (tier ? tier.label : "—");
+    wrap.appendChild(text);
+    return wrap;
+  }
+
   function buildBadgeElement(model, isLarge) {
     const badge = document.createElement("span");
     badge.className = "ct-badge" + (isLarge ? " ct-badge-large" : "") + (model.isUnranked ? " ct-badge-unranked" : "");
@@ -365,7 +295,6 @@
       settings.calcMode,
       settings.datasetId,
       settings.includeDaily ? 1 : 0,
-      settings.provisionalFallback ? 1 : 0,
       settings.hideOriginalRating ? 1 : 0,
       mode,
       rawRating,
@@ -410,7 +339,7 @@
 
       const changeEl = block.querySelector(".rating-score-change");
       if (changeEl) {
-        handleRatingChangeNode(ratingEl, changeEl, mode);
+        if (username && username === selfUsername) handleRatingChangeNode(ratingEl, changeEl, mode);
       }
     });
 
@@ -457,29 +386,82 @@
       return;
     }
 
-    const diff = ARS.compareTierChange(mode, newRating - delta, newRating, settings.datasetId);
-    if (!diff) return;
-
-    const sig = `${mode}|${newRating}|${delta}|${settings.datasetId}|${diff.direction}`;
+    const id = gameIdentity();
+    const username = getLoggedInUsername();
+    const state = id && gameStates.get(id);
+    if (state && username === state.username && delta !== 0 && !state.done) checkGameResult(state, mode, newRating, delta);
+    const diff = state?.result;
+    const sig = `${id}|${newRating}|${delta}|${diff?.direction || state?.status || 'unverified'}`;
     if (existingPill && existingPill.dataset.ctSig === sig) return;
     if (existingPill) existingPill.remove();
-
     const pill = document.createElement("span");
-    pill.setAttribute("data-ct-change", "1");
-    pill.dataset.ctSig = sig;
-
-    if (diff.direction === "PROMOTED") {
-      pill.className = "ct-change-pill ct-promoted";
-      pill.textContent = `승급 ${diff.before.label} → ${diff.after.label}`;
-    } else if (diff.direction === "DEMOTED") {
-      pill.className = "ct-change-pill ct-demoted";
-      pill.textContent = `하락 ${diff.before.label} → ${diff.after.label}`;
+    pill.setAttribute("data-ct-change", "1"); pill.dataset.ctSig = sig;
+    pill.className = "ct-change-pill " + (diff?.direction === "PROMOTED" ? "ct-promoted" : diff?.direction === "DEMOTED" ? "ct-demoted" : "ct-same");
+    if (diff?.direction === 'PROMOTED' || diff?.direction === 'DEMOTED') {
+      const prefix = document.createElement('span');
+      prefix.className = 'ct-change-prefix';
+      prefix.textContent = diff.direction === 'PROMOTED' ? 'Promoted' : 'Demoted';
+      pill.appendChild(prefix);
+      pill.appendChild(buildInlineTierElement(diff.before, diff.before.label));
+      const arrow = document.createElement('span');
+      arrow.className = 'ct-change-arrow';
+      arrow.textContent = '→';
+      pill.appendChild(arrow);
+      pill.appendChild(buildInlineTierElement(diff.after, diff.after.label));
     } else {
-      pill.className = "ct-change-pill ct-same";
-      pill.textContent = "티어 유지";
+      pill.textContent = diff ? 'ARS tier unchanged' : state?.status === 'pending' ? 'Verifying ARS change…' : 'ARS change unverified';
     }
+    changeEl.insertAdjacentElement('afterend',pill);
+  }
 
-    changeEl.insertAdjacentElement("afterend", pill);
+  const gameStates = new Map();
+  const resultSelector = '.player-game-over-component, .game-over-stat-card-rating, div.rating-value-value';
+  function gameIdentity() {
+    const match = location.pathname.match(/\/(?:game|analysis\/game)\/(live|daily)\/(\d+)/i);
+    if (match) return match[1]+':'+match[2];
+    const game = document.querySelector('[data-game-id]');
+    const value = game?.getAttribute('data-game-id') || new URLSearchParams(location.search).get('gameId');
+    return /^\d+$/.test(value||'') ? 'live:'+value : null;
+  }
+  function fetchFresh(username) {
+    return new Promise(resolve=>{try{chrome.runtime.sendMessage({type:'FETCH_PLAYER_STATS',username,forceRefresh:true},r=>resolve(chrome.runtime.lastError?null:r));}catch(_){resolve(null);}});
+  }
+  function captureGameBaseline() {
+    const id=gameIdentity(), username=getLoggedInUsername();
+    if (!id || !username || gameStates.has(id) || document.querySelector(resultSelector)) return;
+    const player=[...document.querySelectorAll(RATING_SELECTORS)].find(el=>extractUsernameFromContext(el)===username);
+    if (!player) return;
+    const raw=parseRatingNumber(player.textContent||''); if(raw===null)return;
+    const state={id,username,raw,startedAt:Date.now(),status:'baseline',done:false};
+    gameStates.set(id,state); if(gameStates.size>40)gameStates.delete(gameStates.keys().next().value);
+    fetchFresh(username).then(r=>{
+      if(r?.ok && !r.stale && !document.querySelector(resultSelector) && gameIdentity()===id) {state.before=r.stats;playerStatsCache.set(username,{...r,receivedAt:Date.now()});}
+      state.status=state.before?'ready':'unverified'; scheduleRun();
+    });
+  }
+  async function checkGameResult(state, mode, newRating, delta) {
+    if(state.status==='pending'||state.done||!state.before||state.raw!==newRating-delta)return;
+    state.status='pending'; scheduleRun();
+    // Public API can lag. Do not infer an old ARS score from the rating delta.
+    for(const wait of [0, 5000, 15000, 30000, 60000]) {
+      if(wait)await new Promise(r=>setTimeout(r,wait));
+      if(!settings.enabled||gameIdentity()!==state.id){state.done=true;return;}
+      const r=await fetchFresh(state.username);
+      if(!r?.ok||r.stale)continue;
+      const diff=ARS.compareGameSnapshots(state.before,r.stats,mode,newRating-delta,newRating);
+      const afterMode=r.stats?.['chess_'+mode];
+      const beforeMode=state.before?.['chess_'+mode];
+      const count=x=>(x?.record?.win||0)+(x?.record?.loss||0)+(x?.record?.draw||0);
+      if(afterMode?.last?.rating===newRating && count(afterMode)>count(beforeMode)) {
+        playerStatsCache.set(state.username,{...r,receivedAt:Date.now()});
+        state.result=diff;state.status=diff?'verified':'unverified';state.done=true;
+        if(diff?.direction==='PROMOTED' && settings.enabled && settings.promotionAnimation && window===window.top) {
+          try {const key='ct_promotion_v05_'+state.id; if(!sessionStorage.getItem(key)){sessionStorage.setItem(key,'1');globalThis.ChessTiersPromotion?.show(diff);}}catch(_){}
+        }
+        scheduleRun();return;
+      }
+    }
+    state.status='unverified';state.done=true;scheduleRun();
   }
 
   // ---------- 채팅창 시작/종료 메시지 처리 ----------
@@ -501,6 +483,7 @@
   // ---------- 프로필, 미리보기, 사용자 목록 ----------
   const MEMBER_LINKS = 'a[href*="/member/"]';
   const PROFILE_NAMES = [
+    '.profile-card-name', '.profile-header-name', '[class*="profile"][class*="user-name"]', '[class*="profile"][class*="name"]',
     '.profile-card-username', '.profile-header-username', '.profile-username',
     '.profile-header-user-name', '.profile-card-user-name', '[data-test-element="profile-username"]',
     '[data-cy="profile-username"]', '[class*="profile"][class*="username"]', 'h1', 'h2'
@@ -533,7 +516,7 @@
     try {
       const url = new URL(el.getAttribute('href'), location.href);
       if (url.origin !== location.origin && !['www.chess.com', 'chess.com'].includes(url.hostname)) return null;
-      const match = url.pathname.match(/^\/member\/([^/]+)\/?$/i);
+      const match = url.pathname.match(/^(?:\/[a-z]{2,3}(?:[-_][a-z]{2,4})?)?\/member\/([^/]+)\/?$/i);
       return match ? cleanUsername(decodeURIComponent(match[1])) : null;
     } catch (_) { return null; }
   }
@@ -563,27 +546,20 @@
   function resolveSocialModel(username, mode) {
     const cached = getCachedStats(username);
     const base = { username, mode, singleEval: null, arsEval: null, tier: null, isUnranked: true, isApprox: false, isPendingArs: false };
+    if (!username) return { ...base, displayLabel: "—", provisionalStatus: "Unknown player" };
     if (!cached) {
       requestPlayerStats(username);
-      return { ...base, displayLabel: '…', isPendingArs: true, provisionalStatus: '조회 중' };
+      return { ...base, displayLabel: '…', isPendingArs: true, provisionalStatus: 'Loading' };
     }
-    if (!cached.ok || !cached.stats) return { ...base, displayLabel: cached.notFound ? 'N/A' : '—', provisionalStatus: cached.notFound ? '계정 정보 없음' : 'API 조회 실패' };
-    // 단일 종목 설정은 해당 종목만 사용한다. 종목이 명시되지 않은 화면은 Rapid 기준.
-    const rawRating = cached.stats['chess_' + mode]?.last?.rating;
-    if (settings.calcMode === 'single') {
-      const singleEval = ARS.evaluateSingleMode(mode, rawRating, settings.datasetId);
-      return { ...base, singleEval, tier: singleEval.tier, isUnranked: !singleEval.tier, displayLabel: singleEval.tier?.label || 'UNRANKED' };
-    }
-    const arsEval = ARS.evaluatePubApiStats(cached.stats, { datasetId: settings.datasetId, includeDaily: settings.includeDaily });
-    if (arsEval.status === 'QUALIFIED' && arsEval.tier) return { ...base, arsEval, tier: arsEval.tier, isUnranked: false, displayLabel: arsEval.tier.label };
-    // 공식 ARS가 없으면 미인정 상태를 우선. 설정에 따른 추정치는 실제 공개 레이팅이 있는 경우에만.
-    const singleEval = ARS.evaluateSingleMode(mode, rawRating, settings.datasetId);
-    if (settings.provisionalFallback && arsEval.status === 'PROVISIONAL' && singleEval.tier) {
-      return { ...base, arsEval, singleEval, tier: singleEval.tier, isUnranked: false, isApprox: true,
-        displayLabel: '~' + singleEval.tier.label, provisionalStatus: arsEval.status };
+    if (!cached.ok || !cached.stats) return { ...base, displayLabel: cached.notFound ? 'N/A' : '—', provisionalStatus: cached.notFound ? 'Account not found' : 'API request failed' };
+    const arsEval = ARS.evaluatePubApiStats(cached.stats);
+    if (arsEval.status === 'QUALIFIED' && arsEval.tier) {
+      const estimated = arsEval.isEstimated || Boolean(cached.stale);
+      return { ...base, arsEval, tier: arsEval.tier, isUnranked: false, isApprox: estimated, displayLabel: (estimated ? '~' : '') + arsEval.tier.label };
     }
     return { ...base, arsEval, displayLabel: arsEval.status === 'PROVISIONAL' ? 'PROV' : 'UNRANKED', provisionalStatus: arsEval.status };
   }
+
   function socialMode() {
     const path = location.pathname.toLowerCase();
     const query = new URLSearchParams(location.search);
@@ -596,15 +572,15 @@
   }
   function socialSignature(model, kind) {
     return JSON.stringify([kind, settings.calcMode, settings.datasetId, settings.includeDaily,
-      settings.provisionalFallback, settings.hideOriginalRating, model.username, model.mode,
+      settings.hideOriginalRating, model.username, model.mode,
       model.displayLabel, model.provisionalStatus, model.arsEval, model.singleEval && model.singleEval.rawRating,
       model.isPendingArs, model.isApprox], (key, val) => key === 'computedAt' ? undefined : val);
   }
-  function putSocialBadge(anchor, username, kind, mode, seen) {
+  function putSocialBadge(anchor, username, kind, mode, seen, fallback = false) {
     if (!anchor.parentElement) return;
     seen.add(anchor);
     let existing = socialAnchors.get(anchor);
-    if (existing && (!existing.isConnected || existing.previousElementSibling !== anchor)) {
+    if (existing && (!existing.isConnected || (fallback ? existing.parentElement !== anchor : existing.previousElementSibling !== anchor))) {
       existing.remove(); socialAnchors.delete(anchor); existing = null;
     }
     const model = resolveSocialModel(username, mode);
@@ -615,34 +591,67 @@
     badge.classList.add('ct-social-badge', 'ct-social-' + kind);
     badge.dataset.ctSig = sig;
     badge.dataset.ctSocial = kind;
-    badge.setAttribute('aria-label', username + ' Chess Tiers ' + model.displayLabel + (settings.calcMode === 'single' ? ' (' + mode + ')' : ''));
+    badge.setAttribute('aria-label', username + ' Chess Tiers ' + model.displayLabel + (''));
     if (model.isPendingArs) badge.setAttribute('aria-busy', 'true');
     if (kind === 'profile') {
       badge.classList.add('ct-profile-hero');
       const caption = document.createElement('span'); caption.className = 'ct-profile-caption';
-      caption.textContent = settings.calcMode === 'ars' ? 'CHESS TIERS · ARS 2.0' : 'CHESS TIERS · ' + mode.toUpperCase();
+      caption.textContent = 'CHESS TIERS · ARS 2.1';
       const detail = document.createElement('span'); detail.className = 'ct-profile-detail';
-      detail.textContent = model.isPendingArs ? '공개 전적 조회 중' : model.isApprox ? '추정 티어' : model.provisionalStatus ||
-        (model.arsEval?.status === 'QUALIFIED' ? '상위 ' + Math.max(0.01, 100 - model.arsEval.ctPercentile).toFixed(2) + '% · ' + model.arsEval.eligibleCount + '종목 인정' : model.singleEval?.tier ? mode.toUpperCase() + ' 기준' : '');
+      detail.textContent = model.isPendingArs ? 'Loading public stats' : model.isApprox ? 'Estimated tier' : model.provisionalStatus === 'UNRANKED' ? 'Insufficient eligible games' : model.provisionalStatus === 'PROVISIONAL' ? 'Provisional tier' : model.provisionalStatus ||
+        (model.arsEval?.status === 'QUALIFIED' ? 'Estimated top ' + Math.max(0.01, 100 - model.arsEval.ctPercentile).toFixed(2) + '% · ' + model.arsEval.eligibleCount + ' eligible modes' : model.singleEval?.tier ? mode.toUpperCase() + ' mode' : '');
       const rank = document.createElement('span'); rank.className = 'ct-profile-rank';
       while (badge.firstChild) rank.appendChild(badge.firstChild);
       badge.append(caption, rank, detail);
     }
-    anchor.insertAdjacentElement('afterend', badge);
+    if (fallback) { badge.classList.add('ct-profile-fallback'); anchor.prepend(badge); }
+    else anchor.insertAdjacentElement('afterend', badge);
     socialAnchors.set(anchor, badge);
   }
+  // Locale prefixes and profile tabs share the same account identity.
+  function profileUsernameFromPath() {
+    const match = location.pathname.match(/^(?:\/[a-z]{2,3}(?:[-_][a-z]{2,4})?)?\/member\/([^/?#]+)(?:\/(?:overview|games|stats|friends|awards|clubs|blogs|posts|activity))?\/?$/i);
+    try { return match ? cleanUsername(decodeURIComponent(match[1])) : null; } catch (_) { return null; }
+  }
+  // A profile header may itself be called a user-card; only exclude actual overlays.
+  const PROFILE_EXCLUDE = SITE_NAV + ', [role="dialog"], [role="tooltip"], [class*="popover"], [class*="preview"], [class*="hover-card"], [class*="user-tooltip"], [data-ct-badge]';
   function findProfileName(username) {
-    const candidates = [...document.querySelectorAll(PROFILE_NAMES), ...document.querySelectorAll(MEMBER_LINKS)];
-    return candidates.find(el => !el.closest(SITE_NAV + ', ' + PREVIEW_SCOPES) && isVisible(el) && usernameFromName(el) === username) || null;
+    const candidates = new Set([...document.querySelectorAll(PROFILE_NAMES), ...document.querySelectorAll(NAME_CANDIDATES)]);
+    // Match actual visible nickname text even when Chess.com changes its class names.
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (cleanUsername(node.nodeValue) === username && node.parentElement) candidates.add(node.parentElement);
+    }
+    const ranked = [];
+    for (const el of candidates) {
+      if (el.closest(PROFILE_EXCLUDE) || !isVisible(el) || el.matches('button, input, textarea, select, script, style')) continue;
+      const exactText = [...el.childNodes].some(n => n.nodeType === 3 && cleanUsername(n.nodeValue) === username);
+      if (!exactText && usernameFromName(el) !== username) continue;
+      const r = el.getBoundingClientRect();
+      const font = parseFloat(getComputedStyle(el).fontSize) || 0;
+      const known = el.matches(PROFILE_NAMES) ? 80 : 0;
+      const profileContext = el.closest('[class*="profile-header"], [class*="profile-card"], [class*="member-header"]') ? 60 : 0;
+      const top = Math.max(0, r.top + scrollY);
+      ranked.push({el, score: known + profileContext + font * 5 + (exactText ? 20 : 0) - Math.min(top / 5, 500)});
+    }
+    ranked.sort((a,b) => b.score - a.score);
+    return ranked[0]?.el || null;
+  }
+  function profileFallbackAnchor() {
+    // Last resort: mount visibly at the top of the profile content, not in site navigation.
+    return [...document.querySelectorAll('main, [role="main"], #content, #main-content, [class*="profile-page"], [class*="profile-header"], [class*="profile-card"]')]
+      .find(el => !el.closest(PROFILE_EXCLUDE) && isVisible(el) && el.getBoundingClientRect().width > 240) || document.body;
   }
   function processSocialBadges() {
     const seen = new Set();
     const mode = socialMode();
-    const profile = location.pathname.match(/^\/member\/([^/?#]+)\/?$/i);
-    if (settings.replaceProfileRatings && profile) {
-      const username = cleanUsername(profile[1]);
-      const anchor = username && findProfileName(username);
+    const username = profileUsernameFromPath();
+    let profileFallbackAnchorForScan = null;
+    if (settings.replaceProfileRatings && username) {
+      const anchor = findProfileName(username);
       if (anchor) putSocialBadge(anchor, username, 'profile', mode, seen);
+      else { profileFallbackAnchorForScan = profileFallbackAnchor(); putSocialBadge(profileFallbackAnchorForScan, username, 'profile', mode, seen, true); }
     }
     const listRoute = /(?:^|\/)(?:leaderboards?|friends?|leagues?|standings|division|divisions)(?:\/|$)/i.test(location.pathname);
     // 닉네임 링크를 우선 사용하고 링크 없는 명시적 username 요소도 지원한다.
@@ -657,7 +666,7 @@
       const username = usernameFromName(el);
       if (!username) continue;
       // 중첩된 username wrapper/anchor는 하나만 선택. 프로필 헤더와도 중복 금지.
-      if ([...seen].some(a => a.contains(el) || el.contains(a))) continue;
+      if ([...seen].some(a => a !== profileFallbackAnchorForScan && (a.contains(el) || el.contains(a)))) continue;
       // 닉네임이 아닌 광범위한 클래스의 단어 오탐 방지: 링크/데이터 또는 이름 전용 요소.
       if (!el.closest(MEMBER_LINKS) && !el.hasAttribute('data-username') && !el.hasAttribute('data-user-name') &&
           !el.matches('[class*="username"], [class*="user-name"], [class*="player-name"], [class*="playerName"], [class*="userName"], [data-test-element*="username"], [data-cy*="username"]')) continue;
@@ -671,8 +680,8 @@
 
   // ---------- 프로필 종목별 레이팅 ----------
   function processProfilePage() {
-    const m = location.pathname.match(/^\/member\/([^/?#]+)\/?$/i);
-    if (!settings.replaceProfileRatings || !m) {
+    const profileUsername = profileUsernameFromPath();
+    if (!settings.replaceProfileRatings || !profileUsername) {
       document.querySelectorAll('[data-ct-profile-stat="1"]').forEach(b => {
         const orig = b.previousElementSibling;
         if (orig) { orig.classList.remove('ct-orig-hidden'); delete orig.dataset.ctManaged; }
@@ -680,8 +689,6 @@
       });
       return;
     }
-    const profileUsername = cleanUsername(m[1]);
-    if (!profileUsername) return;
     // 2. 프로필 사이드바 종목별 레이팅 (Rapid, Blitz, Bullet, Daily — Puzzle 제외)
     const statLinks = document.querySelectorAll('a[href*="/stats/live/"], a[href*="/stats/daily/"]');
     statLinks.forEach((link) => {
@@ -703,17 +710,8 @@
       const rawRating = parseRatingNumber(valueNode.textContent || "");
       if (rawRating === null) return;
 
-      const singleEval = ARS.evaluateSingleMode(mode, rawRating, settings.datasetId);
-      const model = {
-        displayLabel: singleEval.tier ? singleEval.tier.label : "UNRANKED",
-        tier: singleEval.tier,
-        isUnranked: !singleEval.tier,
-        username: profileUsername,
-        mode,
-        singleEval,
-        arsEval: null,
-      };
-      const sig = `prof|${mode}|${rawRating}|${settings.datasetId}|${settings.hideOriginalRating}`;
+      const model = resolveSocialModel(profileUsername, mode);
+      const sig = `prof|${rawRating}|${model.displayLabel}|${model.arsEval?.ctRatingDisplay}|${settings.hideOriginalRating}`;
       const nextEl = valueNode.nextElementSibling;
       const existing = nextEl && nextEl.getAttribute("data-ct-badge") === "1" ? nextEl : null;
       if (existing && existing.dataset.ctSig === sig) {
@@ -750,7 +748,7 @@
 
     const title = document.createElement("span");
     title.className = "ct-tt-title";
-    title.textContent = model.arsEval || (settings.calcMode === "ars" && model.isPendingArs) ? "Chess Tiers · ARS 2.0" : "Chess Tiers · 종목 환산";
+    title.textContent = "Chess Tiers · ARS 2.1 / PRD v0.5";
 
     const sub = document.createElement("span");
     sub.className = "ct-tt-sub";
@@ -776,38 +774,38 @@
       const topPct = Math.max(0.01, 100 - model.arsEval.ctPercentile);
       const line1 = document.createElement("div");
       const strong1 = document.createElement("strong");
-      strong1.textContent = hideNums ? "레이팅 숨김" : `CT ${model.arsEval.ctRatingDisplay}`;
+      strong1.textContent = hideNums ? "Rating hidden" : `CT ${model.arsEval.ctRatingDisplay}`;
       line1.appendChild(strong1);
 
       const line2 = document.createElement("div");
-      line2.textContent = `상위 ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · 인정 ${model.arsEval.eligibleCount}종목`;
+      line2.textContent = `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${model.arsEval.eligibleCount}`;
       metrics.append(line1, line2);
     } else if (model.singleEval && model.singleEval.tier) {
       const topPct = Math.max(0.01, 100 - model.singleEval.percentile);
       const line1 = document.createElement("div");
       const strong1 = document.createElement("strong");
       strong1.textContent = hideNums
-        ? `${model.mode.toUpperCase()} 기준`
-        : `${model.mode.toUpperCase()} 환산 ${model.singleEval.ctRatingDisplay}`;
+        ? `${model.mode.toUpperCase()} mode`
+        : `${model.mode.toUpperCase()} equivalent ${model.singleEval.ctRatingDisplay}`;
       line1.appendChild(strong1);
 
       const line2 = document.createElement("div");
       line2.textContent = model.provisionalStatus
-        ? `공식 ${model.provisionalStatus} · 화면 추정 상위 ${topPct.toFixed(1)}%`
-        : `상위 ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}%`;
+        ? `Status: ${model.provisionalStatus} · Estimated top ${topPct.toFixed(1)}%`
+        : `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}%`;
       metrics.append(line1, line2);
     } else {
       const line1 = document.createElement("div");
       line1.textContent = model.provisionalStatus || "UNRANKED";
       const line2 = document.createElement("div");
-      line2.textContent = "인정 조건을 충족한 종목 없음";
+      line2.textContent = "No eligible game modes";
       metrics.append(line1, line2);
     }
 
     summary.append(tierBig, metrics);
     el.appendChild(summary);
 
-    // ARS 2.0 종목별 분해 테이블
+    // ARS 2.1 종목별 분해 테이블
     if (model.arsEval && Array.isArray(model.arsEval.modes)) {
       const table = document.createElement("table");
       table.className = "ct-tt-table";
@@ -815,8 +813,8 @@
       const thead = document.createElement("thead");
       const hr = document.createElement("tr");
       const cols = hideNums
-        ? ["종목", "상태", "비중"]
-        : ["종목", "원본", "환산", "상태"];
+        ? ["Mode", "Status", "Weight"]
+        : ["Mode", "Rating", "RER", "Status"];
       cols.forEach((c, idx) => {
         const th = document.createElement("th");
         th.textContent = c;
@@ -838,7 +836,7 @@
         if (hideNums) {
           const tdStatus = document.createElement("td");
           tdStatus.className = "ct-tt-num";
-          tdStatus.textContent = m.eligible ? "인정" : m.reasonText;
+          tdStatus.textContent = m.eligible ? "Eligible" : m.reasonText;
           const tdShare = document.createElement("td");
           tdShare.className = "ct-tt-num";
           tdShare.textContent = m.eligible ? `${Math.round(m.weightShare * 100)}%` : "-";
@@ -857,8 +855,8 @@
           tdStatus.textContent = m.eligible
             ? `${Math.round(m.weightShare * 100)}%`
             : m.reasonCode === "NOT_PLAYED"
-              ? "미플레이"
-              : "제외";
+              ? "Not played"
+              : "Excluded";
 
           tr.append(tdRaw, tdRer, tdStatus);
         }
@@ -872,9 +870,9 @@
     footer.className = "ct-tt-footer";
     const ds = ARS.getDataset(settings.datasetId);
     const left = document.createElement("span");
-    left.textContent = `기준: ${ds.shortName}`;
+    left.textContent = `Dataset: ${ds.shortName}`;
     const right = document.createElement("span");
-    right.textContent = model.isPendingArs ? "PubAPI 조회 중..." : model.arsEval?.hasApproximateMode ? "*근사 분포 포함" : "0+ ~ 5- (18단계)";
+    right.textContent = model.isPendingArs ? "Loading PubAPI data..." : model.arsEval?.hasApproximateMode ? "* Includes approximate distributions" : "0+ to 5- (18 tiers)";
     footer.append(left, right);
     el.appendChild(footer);
   }
@@ -931,6 +929,7 @@
   // ---------- 메인 스캔 ----------
   function run() {
     if (!settings.enabled) {
+      globalThis.ChessTiersPromotion?.dismiss();
       restoreAllOriginalElements();
       return;
     }
@@ -945,6 +944,7 @@
       applyBadgeToRatingNode(node, { username, mode, isLarge: false });
     });
 
+    captureGameBaseline();
     processGameOverBlocks();
     processChatMessages();
     processSocialBadges();
@@ -1001,7 +1001,7 @@
     if (area !== "sync") return;
     let changed = false;
     for (const [k, { newValue }] of Object.entries(changes)) {
-      if (k in DEFAULT_SETTINGS && newValue !== undefined) {
+      if (k in DEFAULT_SETTINGS && !["calcMode","datasetId","includeDaily"].includes(k) && newValue !== undefined) {
         settings[k] = newValue;
         changed = true;
       }
@@ -1017,7 +1017,7 @@
 
   // 초기 설정 로드 후 시작
   chrome.storage.sync.get(DEFAULT_SETTINGS, (stored) => {
-    settings = { ...DEFAULT_SETTINGS, ...stored };
+    settings = { ...DEFAULT_SETTINGS, ...stored, calcMode: "ars", datasetId: Dist.DEFAULT_DATASET_ID, includeDaily: true };
     if (document.body) {
       run();
       startObserver();
