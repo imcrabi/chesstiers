@@ -225,4 +225,16 @@ test("12. Estimated high-RD promotions cannot trigger verified motion",()=>{
   assert.equal(ARS.compareGameSnapshots(snap(490,20,120),snap(500,21,80),"rapid",490,500,NOW),null);
   assert.equal(ARS.compareGameSnapshots(snap(490,20,80),snap(500,21,80),"rapid",490,500,NOW).direction,"PROMOTED");
 });
+test("13. Immediate ARS projection preserves inputs and rejects low confidence",()=>{
+  const snap={chess_rapid:{last:{rating:490,rd:50,date:recentSec},record:{win:20,loss:20}}};
+  const p=ARS.projectGameChange(snap,"rapid",490,500,NOW);
+  assert.equal(p.diff.direction,"PROMOTED");assert.equal(p.diff.projected,true);assert.equal(p.diff.after.label,"4-");
+  assert.equal(snap.chess_rapid.last.rating,490);assert.equal(p.projectedStats.chess_rapid.last.rd,50);assert.equal(p.projectedStats.chess_rapid.record.win,20);
+  assert.equal(ARS.projectGameChange(snap,"rapid",489,500,NOW),null);
+  assert.equal(ARS.projectGameChange({...snap,chess_rapid:{...snap.chess_rapid,last:{...snap.chess_rapid.last,rd:150}}},"rapid",490,500,NOW),null);
+  const mixed={...snap,chess_blitz:{last:{rating:1200,rd:50,date:recentSec},record:{win:40}}};
+  const m=ARS.projectGameChange(mixed,"rapid",490,500,NOW);
+  assert.equal(m.diff.afterCT,ARS.evaluatePubApiStats(m.projectedStats,{nowMs:NOW}).ctRating);
+  assert.equal(m.diff.afterCT-m.diff.beforeCT,5);assert.equal(m.projectedStats.chess_blitz,mixed.chess_blitz);
+});
 console.log(`\n총 ${passed}개 테스트 모두 통과.`);

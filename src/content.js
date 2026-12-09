@@ -111,7 +111,7 @@
   }
 
   // ---------- 현재 종목(Time Control) 감지 ----------
-  function detectTimeControl(contextNode) {
+  function detectTimeControl(contextNode, strict = false) {
     const path = location.pathname.toLowerCase();
     if (path.includes("/daily") || path.includes("/game/daily")) {
       return "daily";
@@ -140,6 +140,8 @@
         if (hint.includes("daily")) return "daily";
       }
     }
+
+    if (strict) return null;
 
     // 2. 시계 텍스트 기반 보조 판정 (예: 10:00 -> rapid, 3:00 -> blitz, 1:00 -> bullet)
     const clockEl = document.querySelector(".clock-time-monospace, .clock-component");
@@ -246,7 +248,12 @@
 
   // ---------- 티어 계산 결과 조합 ----------
   function resolveBadgeModel({ username, rawRating, mode }) {
-    return resolveSocialModel(username, mode);
+    const model = resolveSocialModel(username, mode);
+    const state = gameStates.get(gameIdentity());
+    const local = state && state.username === username && (state.mode === mode || !detectTimeControl(null,true)) && state.observed?.newRating === rawRating && !state.synced ? state.projection : null;
+    if (!local) return model;
+    return {...model, arsEval:local.afterEval, tier:local.afterEval.tier, isUnranked:false, isApprox:true, isPendingArs:false,
+      projected:true, displayLabel:'~'+local.afterEval.tier.label};
   }
 
   // ---------- 배지 DOM 생성/업데이트 ----------
@@ -281,7 +288,7 @@
     if (model.arsEval && model.arsEval.tier) {
       const tag = document.createElement("span");
       tag.className = "ct-badge-tag";
-      tag.textContent = model.arsEval.status === "PROVISIONAL" ? "PROV" : "CT";
+      tag.textContent = model.projected ? "SYNC" : model.arsEval.status === "PROVISIONAL" ? "PROV" : "CT";
       badge.appendChild(tag);
     }
 
@@ -311,6 +318,7 @@
       rawRating,
       username || "",
       model.displayLabel,
+      model.projected ? "projected" : "api",
       model.arsEval ? model.arsEval.status : "none",
       model.arsEval ? model.arsEval.ctRatingDisplay : "",
     ].join("|");
@@ -400,18 +408,22 @@
     const id = gameIdentity();
     const username = getLoggedInUsername();
     const state = id && gameStates.get(id);
-    if (state && username === state.username && delta !== 0 && !state.done) checkGameResult(state, mode, newRating, delta);
-    const diff = state?.result;
-    const sig = `${id}|${newRating}|${delta}|${diff?.direction || state?.status || 'unverified'}`;
+    if (state && username === state.username && delta !== 0 && !state.done) {
+      const observedMode=detectTimeControl(ratingEl.parentElement,true);
+      checkGameResult(state, observedMode || state.mode, newRating, delta);
+    }
+    const diff = state?.observed?.newRating === newRating && state.observed.delta === delta ? state.result || (!state.synced ? state.projection?.diff : null) : null;
+    if(state && diff && username===state.username)showPromotion(state,diff);
+    const sig = `${id}|${newRating}|${delta}|${state?.status}|${diff?.direction}|${diff?.projected}|${diff?.after?.label}`;
     if (existingPill && existingPill.dataset.ctSig === sig) return;
     if (existingPill) existingPill.remove();
     const pill = document.createElement("span");
     pill.setAttribute("data-ct-change", "1"); pill.dataset.ctSig = sig;
-    pill.className = "ct-change-pill " + (diff?.direction === "PROMOTED" ? "ct-promoted" : diff?.direction === "DEMOTED" ? "ct-demoted" : "ct-same");
+    pill.className = "ct-change-pill " + (diff?.projected ? "ct-projected" : diff?.direction === "PROMOTED" ? "ct-promoted" : diff?.direction === "DEMOTED" ? "ct-demoted" : "ct-same");
     if (diff?.direction === 'PROMOTED' || diff?.direction === 'DEMOTED') {
       const prefix = document.createElement('span');
       prefix.className = 'ct-change-prefix';
-      prefix.textContent = diff.direction === 'PROMOTED' ? 'Promoted' : 'Demoted';
+      prefix.textContent = diff.projected ? (diff.direction === 'PROMOTED' ? 'Projected promotion' : 'Projected demotion') : diff.direction === 'PROMOTED' ? 'Promoted' : 'Demoted';
       pill.appendChild(prefix);
       pill.appendChild(buildInlineTierElement(diff.before, diff.before.label));
       const arrow = document.createElement('span');
@@ -419,14 +431,20 @@
       arrow.textContent = '→';
       pill.appendChild(arrow);
       pill.appendChild(buildInlineTierElement(diff.after, diff.after.label));
+      if (diff.projected) {const note=document.createElement('span');note.className='ct-sync-note';note.textContent=state.done?'API not confirmed':'API sync pending';pill.appendChild(note);}
     } else {
-      pill.textContent = diff ? 'ARS tier unchanged' : state?.status === 'pending' ? 'Verifying ARS change…' : 'ARS change unverified';
+      pill.textContent = state?.status === 'reconciled' ? 'API synced · tier refreshed' : diff?.projected ? (state.done?'Projected tier unchanged · API unconfirmed':'Projected tier unchanged · syncing') : diff ? 'ARS tier unchanged' : state?.status === 'pending' || state?.status === 'baseline' ? 'Verifying ARS change…' : 'ARS change unverified';
     }
     changeEl.insertAdjacentElement('afterend',pill);
   }
 
   const gameStates = new Map();
+  // Local projections never enter the public-stats cache. Reuse only for a short,
+  // same-account, same-mode chain of observed games in this tab.
+  const projectionChains = new Map();
+  const PROJECTION_TTL = 30 * 60 * 1000;
   const resultSelector = '.player-game-over-component, .game-over-stat-card-rating, div.rating-value-value';
+  const gameCount = x => (x?.record?.win||0)+(x?.record?.loss||0)+(x?.record?.draw||0);
   function gameIdentity() {
     const match = location.pathname.match(/\/(?:game|analysis\/game)\/(live|daily)\/(\d+)/i);
     if (match) return match[1]+':'+match[2];
@@ -435,42 +453,104 @@
     return /^\d+$/.test(value||'') ? 'live:'+value : null;
   }
   function fetchFresh(username) {
-    return new Promise(resolve=>{try{chrome.runtime.sendMessage({type:'FETCH_PLAYER_STATS',username,forceRefresh:true},r=>resolve(chrome.runtime.lastError?null:r));}catch(_){resolve(null);}});
+    return new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),20000);const finish=r=>{clearTimeout(timer);resolve(r);};try{chrome.runtime.sendMessage({type:'FETCH_PLAYER_STATS',username,forceRefresh:true},r=>finish(chrome.runtime.lastError?null:r));}catch(_){finish(null);}});
+  }
+  function rememberStats(username,r) {
+    playerStatsCache.set(username,{...r,receivedAt:Date.now()});
+  }
+  function matchingBaseline(r,state) {
+    const key='chess_'+state.mode;
+    return r?.ok && !r.stale && r.stats?.[key]?.last?.rating === state.raw &&
+      Number.isFinite(r.fetchedAt) && r.fetchedAt <= Date.now()+1000 && Date.now()-r.fetchedAt <= PROJECTION_TTL;
+  }
+  function setActualBaseline(state,r) {
+    state.before=r.stats; state.actualBefore=r.stats;state.baseTime=r.fetchedAt;
+    state.expectedCount=gameCount(r.stats['chess_'+state.mode])+1;state.source='api';
   }
   function captureGameBaseline() {
     const id=gameIdentity(), username=getLoggedInUsername();
-    if (!id || !username || gameStates.has(id) || document.querySelector(resultSelector)) return;
+    if (!id || !username || gameStates.has(id) || document.querySelector(resultSelector) || location.pathname.includes('/analysis/')) return;
     const player=[...document.querySelectorAll(RATING_SELECTORS)].find(el=>extractUsernameFromContext(el)===username);
     if (!player) return;
     const raw=parseRatingNumber(player.textContent||''); if(raw===null)return;
-    const state={id,username,raw,startedAt:Date.now(),status:'baseline',done:false};
+    const strictMode=detectTimeControl(null,true),mode=strictMode || detectTimeControl();
+    const state={id,username,raw,mode,strictMode,startedAt:Date.now(),status:'baseline',done:false};
     gameStates.set(id,state); if(gameStates.size>40)gameStates.delete(gameStates.keys().next().value);
-    fetchFresh(username).then(r=>{
-      if(r?.ok && !r.stale && !document.querySelector(resultSelector) && gameIdentity()===id) {state.before=r.stats;playerStatsCache.set(username,{...r,receivedAt:Date.now()});}
-      state.status=state.before?'ready':'unverified'; scheduleRun();
+    const cached=getCachedStats(username), chain=projectionChains.get(username);
+    if (matchingBaseline(cached,state) && (!chain || chain.mode!==mode || gameCount(cached.stats['chess_'+mode])>=chain.expectedCount)) setActualBaseline(state,cached);
+    else if(strictMode && chain?.mode===mode && chain.id!==id && chain.raw===raw && Date.now()-chain.baseTime<=PROJECTION_TTL){
+      state.before=chain.stats;state.baseTime=chain.baseTime;state.expectedCount=chain.expectedCount+1;state.source='local';
+    }
+    if(state.before)state.status='ready';
+    state.baselinePromise=fetchFresh(username).then(r=>{
+      if(gameIdentity()!==id || state.done)return;
+      if(matchingBaseline(r,state) && (!chain || chain.mode!==mode || gameCount(r.stats['chess_'+mode])>=chain.expectedCount)){
+        // A real baseline supersedes a local chain, but do not change an already shown projection.
+        if(!state.projection)setActualBaseline(state,r);
+        else state.actualBefore=r.stats;
+        rememberStats(username,r);
+      }
+      if(state.status!=='pending')state.status=state.before?'ready':'unverified';
+      scheduleRun();
     });
   }
+  function showPromotion(state,diff) {
+    if(diff?.direction!=='PROMOTED'||!settings.enabled||!settings.promotionAnimation||window!==window.top||gameIdentity()!==state.id||document.hidden||!document.querySelector(resultSelector)||state.animationShown)return;
+    if(document.querySelector('.ct-reveal'))return;
+    const key='ct_promotion_v05_'+state.id;
+    try{if(sessionStorage.getItem(key))return;}catch(_){}
+    // The same game can have multiple result widgets and API retries.
+    state.animationShown=true;
+    try{sessionStorage.setItem(key,'1');}catch(_){}
+    globalThis.ChessTiersPromotion?.show(diff,false,settings.promotionSound);
+    const reveal=document.querySelector('.ct-reveal');if(reveal)reveal.dataset.ctGameId=state.id;
+  }
+  function projectResult(state) {
+    if(state.projection || !state.before || !state.strictMode || state.strictMode!==state.mode || Date.now()-state.baseTime>PROJECTION_TTL)return;
+    const {newRating,delta}=state.observed;
+    const result=ARS.projectGameChange(state.before,state.mode,newRating-delta,newRating);
+    if(!result)return;
+    state.projection=result;
+    projectionChains.set(state.username,{id:state.id,mode:state.mode,raw:newRating,stats:result.projectedStats,baseTime:state.baseTime,expectedCount:state.expectedCount});
+    showPromotion(state,result.diff);
+    scheduleRun();
+  }
   async function checkGameResult(state, mode, newRating, delta) {
-    if(state.status==='pending'||state.done||!state.before||state.raw!==newRating-delta)return;
-    state.status='pending'; scheduleRun();
-    // Public API can lag. Do not infer an old ARS score from the rating delta.
-    for(const wait of [0, 5000, 15000, 30000, 60000]) {
+    if(state.done||state.status==='pending'||state.raw!==newRating-delta||state.mode!==mode)return;
+    state.observed={newRating,delta};state.status='pending';
+    // Immediate UI projection from the last matched full ARS snapshot.
+    projectResult(state);
+    scheduleRun();
+    // A game may finish before the baseline request returns. Accept only a matching OLD rating.
+    await state.baselinePromise;
+    if(gameIdentity()!==state.id||!settings.enabled){state.done=true;return;}
+    projectResult(state);
+    for(const wait of [0,5000,15000,30000,60000,120000,240000]) {
       if(wait)await new Promise(r=>setTimeout(r,wait));
       if(!settings.enabled||gameIdentity()!==state.id){state.done=true;return;}
       const r=await fetchFresh(state.username);
+      if(gameIdentity()!==state.id||!settings.enabled){state.done=true;return;}
       if(!r?.ok||r.stale)continue;
-      const diff=ARS.compareGameSnapshots(state.before,r.stats,mode,newRating-delta,newRating);
       const afterMode=r.stats?.['chess_'+mode];
-      const beforeMode=state.before?.['chess_'+mode];
-      const count=x=>(x?.record?.win||0)+(x?.record?.loss||0)+(x?.record?.draw||0);
-      if(afterMode?.last?.rating===newRating && count(afterMode)>count(beforeMode)) {
-        playerStatsCache.set(state.username,{...r,receivedAt:Date.now()});
-        state.result=diff;state.status=diff?'verified':'unverified';state.done=true;
-        if(diff?.direction==='PROMOTED' && settings.enabled && settings.promotionAnimation && window===window.top) {
-          try {const key='ct_promotion_v05_'+state.id; if(!sessionStorage.getItem(key)){sessionStorage.setItem(key,'1');globalThis.ChessTiersPromotion?.show(diff,false,settings.promotionSound);}}catch(_){}
+      const diff=ARS.compareGameSnapshots(state.actualBefore,r.stats,mode,newRating-delta,newRating);
+      const expected=state.actualBefore?gameCount(state.actualBefore['chess_'+mode])+1:state.expectedCount;
+      if(diff || (Number.isFinite(expected)&&Number.isFinite(afterMode?.last?.rating)&&gameCount(afterMode)>=expected)){
+        rememberStats(state.username,r);
+        const chain=projectionChains.get(state.username);if(chain?.id===state.id)projectionChains.delete(state.username);
+        state.result=diff;state.synced=true;state.status=diff?'verified':'reconciled';state.done=true;
+        const reveal=document.querySelector('.ct-reveal');
+        if(reveal?.dataset.ctGameId===state.id && state.projection?.diff.direction==='PROMOTED') {
+          if(diff?.direction==='PROMOTED' && diff.before.label===state.projection.diff.before.label && diff.after.label===state.projection.diff.after.label){
+            reveal.querySelector('.ct-form-header > span').textContent='ARS 2.2 / PRD 0.6';
+            const overline=reveal.querySelector('.ct-form-overline');
+            overline.replaceChildren(document.createElement('span'),document.createTextNode(diff.before.mainTier===diff.after.mainTier?' SUB-TIER ASCENDED ':' RANK PROMOTED '),document.createElement('span'));
+            reveal.querySelector('.ct-reveal-score').textContent=`CT RATING ${Math.round(diff.beforeCT)} → ${Math.round(diff.afterCT)}`;
+          } else globalThis.ChessTiersPromotion?.dismiss();
         }
+        if(diff?.direction==='PROMOTED')showPromotion(state,diff);
         scheduleRun();return;
       }
+      // If another game/mode changed, do not claim a verified promotion. Wait for a usable snapshot.
     }
     state.status='unverified';state.done=true;scheduleRun();
   }
@@ -609,7 +689,7 @@
       const caption = document.createElement('span'); caption.className = 'ct-profile-caption';
       caption.textContent = 'CHESS TIERS · ARS 2.2';
       const detail = document.createElement('span'); detail.className = 'ct-profile-detail';
-      const reasons = [...(model.arsEval?.estimateReasons || []), ...(model.stale ? ['Cached data is stale'] : [])];
+      const reasons = [...(model.arsEval?.estimateReasons || []), ...(model.stale ? ['Cached data is stale'] : []), ...(model.projected ? ['Projected from game result · previous RD retained · awaiting public API'] : [])];
       detail.textContent = model.isPendingArs ? 'Loading public stats' : model.arsEval?.tier && model.arsEval.status === 'PROVISIONAL' ? 'Provisional tier · low confidence' : model.isApprox ? 'Estimated · ' + (model.stale ? 'Stale data' : model.arsEval?.reducedCount ? 'Reduced confidence' : model.arsEval?.hasApproximateMode ? 'Daily mapping' : 'Reference range') : model.provisionalStatus === 'UNRANKED' ? 'Insufficient eligible games' : model.provisionalStatus === 'PROVISIONAL' ? 'No eligible modes · see details' : model.provisionalStatus ||
         (model.arsEval?.status === 'QUALIFIED' ? model.arsEval.rangeLimited ? 'Tier resolved · reference limit' : 'Estimated top ' + Math.max(0.01, 100 - model.arsEval.ctPercentile).toFixed(2) + '% · ' + model.arsEval.eligibleCount + ' eligible modes' : '');
       if (reasons.length) badge.title = reasons.join(' · ');
@@ -808,7 +888,7 @@
       const line2 = document.createElement("div");
       line2.textContent = model.arsEval.status === "PROVISIONAL" ? "PROVISIONAL · Low confidence" : `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${model.arsEval.eligibleCount}`;
       metrics.append(line1, line2);
-      const reasons = [...(model.arsEval.estimateReasons || []), ...(model.stale ? ['Cached data is stale'] : [])];
+      const reasons = [...(model.arsEval.estimateReasons || []), ...(model.stale ? ['Cached data is stale'] : []), ...(model.projected ? ['Projected from game result · previous RD retained · awaiting public API'] : [])];
       if (reasons.length) {
         const note = document.createElement('div');
         note.className = 'ct-tt-estimate';
@@ -951,6 +1031,8 @@
       return;
     }
 
+    const reveal=document.querySelector('.ct-reveal[data-ct-game-id]');
+    if(reveal && reveal.dataset.ctGameId!==gameIdentity())globalThis.ChessTiersPromotion?.dismiss();
     const mode = detectTimeControl();
     const ratingNodes = document.querySelectorAll(RATING_SELECTORS);
 

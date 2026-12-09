@@ -428,6 +428,26 @@
     return {direction,before:before.tier,after:after.tier,beforeCT:before.ctRating,afterCT:after.ctRating};
   }
 
+  // A UI-observed rating change can be projected before PubAPI refreshes.
+  // Freeze all RD, eligibility and other mode inputs. Never treat this as a verified snapshot.
+  function projectGameChange(beforeStats, mode, oldRating, newRating, nowMs = Date.now()) {
+    if (!SUPPORTED_MODES.includes(mode) || !beforeStats || !Number.isInteger(oldRating) ||
+        !Number.isInteger(newRating) || oldRating <= 0 || newRating <= 0 || oldRating === newRating) return null;
+    const key = MODE_RULES[mode].apiKey, block = beforeStats[key];
+    if (block?.last?.rating !== oldRating) return null;
+    const before = evaluatePubApiStats(beforeStats, {nowMs});
+    if (before.status !== 'QUALIFIED' || before.isEstimated || !before.tier ||
+        !before.modes.find(m => m.mode === mode)?.eligible) return null;
+    // Preserve the real game count and date; the only observed change is rating.
+    const projectedStats = {...beforeStats, [key]: {...block, last: {...block.last, rating: newRating}}};
+    const after = evaluatePubApiStats(projectedStats, {nowMs});
+    if (after.status !== 'QUALIFIED' || after.isEstimated || !after.tier ||
+        before.modes.filter(m=>m.eligible).map(m=>m.mode).join() !== after.modes.filter(m=>m.eligible).map(m=>m.mode).join()) return null;
+    const direction = after.tier.rankIndex < before.tier.rankIndex ? 'PROMOTED' : after.tier.rankIndex > before.tier.rankIndex ? 'DEMOTED' : 'SAME';
+    return {projectedStats, afterEval: after, diff: {direction, before:before.tier, after:after.tier,
+      beforeCT:before.ctRating, afterCT:after.ctRating, projected:true}};
+  }
+
   function describeMode(m) {
     if (!m.eligible) return m.reasonText + (m.historical ? " · last rating only" : "");
     return `${Math.round(m.weightShare*100)}% weight` + (m.reducedConfidence ? ` · ${m.reasonText}` : "");
@@ -450,5 +470,6 @@
     evaluateSingleMode,
     evaluatePubApiStats,
     compareGameSnapshots,
+    projectGameChange,
   });
 });

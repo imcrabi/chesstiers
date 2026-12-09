@@ -1,6 +1,6 @@
 # Chess Tiers — Chrome Extension
 
-![Version](https://img.shields.io/badge/version-1.0.4-blue)
+![Version](https://img.shields.io/badge/version-1.0.5-blue)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-orange)
 
 A Manifest V3 Chrome extension that replaces numerical ratings on Chess.com with an **18-tier ranking system (0+ to 5-)** using the **ARS 2.2 Adaptive Rating System** defined in the PRD v0.6 eligibility amendment, using the unchanged v0.5 calibration.
@@ -12,7 +12,7 @@ A Manifest V3 Chrome extension that replaces numerical ratings on Chess.com with
 - **18 tiers:** From 0+ (top 0.1%) to 5- (lowest tier).
 - **ARS 2.2:** Combines eligible Rapid, Blitz, Bullet, and Daily ratings using Chess.com's Published Data API. Puzzles and variants are excluded.
 - **One fixed PRD v0.5 calibration:** Uses the candidate 2026-07 Chess Rating HQ distribution and approximate Daily mapping. The older PRD v0.4 preset and single-mode option cannot change the ranking. Reported mode samples: Rapid 13,508, Blitz 9,361, Bullet 5,085. This is a candidate dataset, not a verified population census.
-- **FORM visual identity and promotions:** Six original geometric chess crests, eighteen sub-tier variants, a 4.32-second main-tier shape-morph sequence and a 3.28-second sub-tier precision sequence, and tier-colored reveals. The preview supports all 17 adjacent promotions, with original ASCENSION (main-tier) and PRECISION (sub-tier) soundtracks bundled locally. Live verified promotions play the appropriate track when sound is enabled and the browser permits audio playback. Supports skipping, keyboard dismissal and reduced motion. No external assets or network requests for the motion or soundtrack.
+- **FORM visual identity and promotions:** Six original geometric chess crests, eighteen sub-tier variants, a 4.32-second main-tier shape-morph sequence and a 3.28-second sub-tier precision sequence, and tier-colored reveals. The preview supports all 17 adjacent promotions, with original ASCENSION (main-tier) and PRECISION (sub-tier) soundtracks bundled locally. Live projected and verified promotions play the appropriate track when sound is enabled and the browser permits audio playback. Supports skipping, keyboard dismissal and reduced motion. No external assets or network requests for the motion or soundtrack.
 - **Gameplay integration:** Player rating displays, post-game promotion/demotion indicators, and rating messages in chat.
 - **Enhanced profiles:** Large 34px tier panel with percentile and eligible mode count, including localized profile URLs, profile tabs, and fallback placement.
 - **Player previews and social lists:** Tier badges beside usernames in supported preview cards, leaderboards, friends lists, and leagues. League points and positions are unchanged.
@@ -73,7 +73,7 @@ Exact, unrounded CT values are used for classification. The displayed cutoff is 
 
 ## Promotion verification
 
-The extension captures fresh public stats during a recognized game and requests fresh stats after the result. An animation is shown only for the logged-in player, when full before/after snapshots match the observed rating change, the game count increases by one, other modes are unchanged, eligibility is unchanged, and neither result is estimated. Retries are bounded (up to roughly 110 seconds plus request time). If the API has not updated, a game ID is unavailable, the initial snapshot is missing, or the evidence is ambiguous, the result is pending or unverified rather than guessed. The promotion is rating-based, not a certified website tier-test win.
+The extension captures a matching full ARS snapshot during a recognized game. When the post-game screen reports a rating change, it can immediately project the new ARS tier using the observed rating and previous RD/other mode inputs. The animation and badge explicitly show PROJECTED PROMOTION / API PENDING and `~` until public stats catch up. Only standard-confidence eligible snapshots with a recognized mode can produce a projection. Consecutive same-mode games in the same tab can reuse the projected rating for up to 30 minutes from the original API snapshot; the local chain is never stored as real API data. Fresh full snapshot comparison remains the only verified promotion path; inconsistent or incomplete snapshots do not yield verified changes. Matching public stats update the badge and result without replaying the animation. If the API result disagrees, the projection is replaced with the API tier. Retries are bounded (roughly eight minutes plus request time) and stop on navigation. No background persistence or official tier certification is implied.
 
 ## Installation
 
@@ -93,12 +93,19 @@ node tests/ars.test.mjs
 python tests/social-browser.test.py
 python tests/popup-browser.test.py
 python tests/promotion-browser.test.py
+python tests/latency-browser.test.py
 python tests/cinematic-browser.test.py
 python tests/audio-browser.test.py
 python tests/confidence-browser.test.py
 ```
 
 ## Release History
+
+### v1.0.5 — Promotion latency fix
+
+- Added immediate, clearly labeled ARS projections from observed game results and matching full baseline stats.
+- Added bounded reconciliation retries, same-tab same-mode projection chaining and duplicate prevention.
+- No changes to tier cutoffs, RD eligibility, FORM animations or soundtrack assets.
 
 ### v1.0.4 — Profile and ARS confidence update
 

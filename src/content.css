@@ -385,3 +385,7 @@
 .ct-tt-tier-big {flex-shrink:0;margin-right:8px;}
 .ct-tt-sub {overflow-wrap:anywhere;min-width:0;}
 .ct-tt-table + .ct-tt-estimate {margin-top:6px;}
+
+/* Projections are distinct from verified results. */
+.ct-change-pill.ct-projected{background:#DDBB7514;color:#DDBB75;border:1px dashed #DDBB7580;flex-wrap:wrap}
+.ct-sync-note{font-size:10px;font-weight:600;opacity:.8}
