@@ -163,7 +163,7 @@
     lookupResult.appendChild(box);
   }
 
-  function renderLookupResult(username, evalRes, fromCache) {
+  function renderLookupResult(username, evalRes, fromCache, stale = false) {
     lookupResult.textContent = "";
 
     const hero = document.createElement("div");
@@ -171,9 +171,9 @@
 
     const badge = document.createElement("div");
     badge.className = "lookup-tier-badge";
-    if (evalRes.status === "QUALIFIED" && evalRes.tier) {
+    if (evalRes.tier) {
       badge.style.color = evalRes.tier.color;
-      badge.textContent = (evalRes.isEstimated ? "~" : "") + evalRes.tier.label;
+      badge.textContent = (evalRes.status === "PROVISIONAL" || evalRes.isTierEstimated || stale ? "~" : "") + evalRes.tier.label;
       if(globalThis.ChessTiersCrests) badge.insertAdjacentHTML("afterbegin",globalThis.ChessTiersCrests.svg(evalRes.tier,{mono:true}));
     } else {
       badge.style.color = "#8A91A3";
@@ -186,22 +186,29 @@
     const ctLine = document.createElement("div");
     ctLine.className = "lookup-ct";
     ctLine.textContent =
-      evalRes.status === "QUALIFIED"
-        ? `CT Rating ${evalRes.ctRatingDisplay}`
+      evalRes.tier
+        ? `${evalRes.status === "PROVISIONAL" ? "Provisional CT" : "CT Rating"} ${evalRes.ctRatingDisplay}`
         : `${evalRes.status} (${username})`;
 
     const subLine = document.createElement("div");
     subLine.className = "lookup-sub";
-    if (evalRes.status === "QUALIFIED") {
+    if (evalRes.tier) {
       const topPct = Math.max(0.01, 100 - evalRes.ctPercentile);
-      subLine.textContent = `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${evalRes.eligibleCount}${fromCache ? " (cached)" : ""}`;
+      subLine.textContent = evalRes.status === "PROVISIONAL" ? "Low confidence · provisional tier, not verified" : `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${evalRes.eligibleCount}${fromCache ? " (cached)" : ""}`;
     } else {
-      subLine.textContent = "No modes meet the eligibility requirements (minimum games, RD ≤ 100, recent activity)";
+      subLine.textContent = "No active modes meet the eligibility requirements (minimum games, RD ≤ 200, recent activity). Last ratings remain visible below.";
     }
 
     info.append(ctLine, subLine);
+    const reasons = [...(evalRes.estimateReasons || []), ...(stale ? ['Cached data is stale'] : [])];
+    if (reasons.length) {
+      const reason = document.createElement('div');
+      reason.className = 'lookup-sub';
+      reason.textContent = reasons.join(' · ');
+      info.appendChild(reason);
+    }
 
-    if (evalRes.status === "QUALIFIED" && evalRes.nextTier && evalRes.pointsToNextTier !== null) {
+    if (evalRes.status === "QUALIFIED" && !evalRes.isTierEstimated && !stale && evalRes.nextTier && evalRes.pointsToNextTier !== null) {
       const nextLine = document.createElement("div");
       nextLine.className = "lookup-next";
       nextLine.textContent = `Next tier ${evalRes.nextTier.label}: +${evalRes.pointsToNextTier} points`;
@@ -233,6 +240,7 @@
     for (const m of evalRes.modes) {
       const tr = document.createElement("tr");
       if (!m.eligible) tr.className = "ineligible";
+      if (m.reducedConfidence) tr.classList.add("ct-row-reduced");
 
       const tdMode = document.createElement("td");
       tdMode.textContent = m.label + (m.isApproximate ? "*" : "");
@@ -252,17 +260,8 @@
 
       const tdStatus = document.createElement("td");
       tdStatus.className = "num";
-      tdStatus.textContent = m.eligible
-        ? `${Math.round(m.weightShare * 100)}%`
-        : m.reasonCode === "NOT_PLAYED"
-          ? "Not played"
-          : m.reasonCode === "INSUFFICIENT_GAMES"
-            ? `${m.games} games`
-            : m.reasonCode === "HIGH_RD"
-              ? "High RD"
-              : m.reasonCode === "INACTIVE"
-                ? "Inactive"
-                : "Excluded";
+      tdStatus.textContent = ARS.describeMode(m);
+      tdStatus.className = "ct-mode-status";
 
       tr.append(tdMode, tdRaw, tdRd, tdRer, tdStatus);
       tbody.appendChild(tr);
@@ -272,7 +271,7 @@
 
     const note = document.createElement("p");
     note.className = "hint";
-    note.textContent = "Eligibility: Rapid 20 / Blitz and Bullet 30 / Daily 10 games, RD ≤ 100 († fallback RD 100, * approximate distribution)";
+    note.textContent = "Eligibility: Rapid 20 / Blitz and Bullet 30 / Daily 10 games, RD ≤100 standard, >100–200 reduced, >200 excluded. † fallback RD 100, * approximate distribution. Inactive ratings are historical only.";
     card.appendChild(note);
 
     lookupResult.appendChild(card);
@@ -305,7 +304,7 @@
           datasetId: state.datasetId,
           includeDaily: state.includeDaily,
         });
-        renderLookupResult(resp.username, evalRes, Boolean(resp.fromCache));
+        renderLookupResult(resp.username, evalRes, Boolean(resp.fromCache), Boolean(resp.stale));
       }
     );
   });

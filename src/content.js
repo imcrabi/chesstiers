@@ -2,7 +2,7 @@
  * Chess Tiers — Chess.com Content Script
  *
  * 2026년 최신 Chess.com DOM 구조와 레거시 구조를 모두 지원하며,
- * 레이팅 숫자 대신 Chess Tiers PRD v0.5의 18단계 티어(0+ ~ 5-) 및 ARS 2.1 배지를 표시한다.
+ * 레이팅 숫자 대신 Chess Tiers PRD v0.6의 18단계 티어(0+ ~ 5-) 및 ARS 2.2 배지를 표시한다.
  */
 (() => {
   "use strict";
@@ -278,10 +278,10 @@
     labelSpan.textContent = model.displayLabel;
     badge.appendChild(labelSpan);
 
-    if (model.arsEval && model.arsEval.status === "QUALIFIED") {
+    if (model.arsEval && model.arsEval.tier) {
       const tag = document.createElement("span");
       tag.className = "ct-badge-tag";
-      tag.textContent = "CT";
+      tag.textContent = model.arsEval.status === "PROVISIONAL" ? "PROV" : "CT";
       badge.appendChild(tag);
     }
 
@@ -564,9 +564,9 @@
     }
     if (!cached.ok || !cached.stats) return { ...base, displayLabel: cached.notFound ? 'N/A' : '—', provisionalStatus: cached.notFound ? 'Account not found' : 'API request failed' };
     const arsEval = ARS.evaluatePubApiStats(cached.stats);
-    if (arsEval.status === 'QUALIFIED' && arsEval.tier) {
-      const estimated = arsEval.isEstimated || Boolean(cached.stale);
-      return { ...base, arsEval, tier: arsEval.tier, isUnranked: false, isApprox: estimated, displayLabel: (estimated ? '~' : '') + arsEval.tier.label };
+    if (arsEval.tier) {
+      const estimated = arsEval.status === 'PROVISIONAL' || arsEval.isTierEstimated || Boolean(cached.stale);
+      return { ...base, arsEval, tier: arsEval.tier, isUnranked: false, isApprox: estimated, stale: Boolean(cached.stale), displayLabel: (estimated ? '~' : '') + arsEval.tier.label };
     }
     return { ...base, arsEval, displayLabel: arsEval.status === 'PROVISIONAL' ? 'PROV' : 'UNRANKED', provisionalStatus: arsEval.status };
   }
@@ -585,7 +585,7 @@
     return JSON.stringify([kind, settings.calcMode, settings.datasetId, settings.includeDaily,
       settings.hideOriginalRating, model.username, model.mode,
       model.displayLabel, model.provisionalStatus, model.arsEval, model.singleEval && model.singleEval.rawRating,
-      model.isPendingArs, model.isApprox], (key, val) => key === 'computedAt' ? undefined : val);
+      model.isPendingArs, model.isApprox, model.stale], (key, val) => key === 'computedAt' ? undefined : val);
   }
   function putSocialBadge(anchor, username, kind, mode, seen, fallback = false) {
     if (!anchor.parentElement) return;
@@ -607,10 +607,12 @@
     if (kind === 'profile') {
       badge.classList.add('ct-profile-hero');
       const caption = document.createElement('span'); caption.className = 'ct-profile-caption';
-      caption.textContent = 'CHESS TIERS · ARS 2.1';
+      caption.textContent = 'CHESS TIERS · ARS 2.2';
       const detail = document.createElement('span'); detail.className = 'ct-profile-detail';
-      detail.textContent = model.isPendingArs ? 'Loading public stats' : model.isApprox ? 'Estimated tier' : model.provisionalStatus === 'UNRANKED' ? 'Insufficient eligible games' : model.provisionalStatus === 'PROVISIONAL' ? 'Provisional tier' : model.provisionalStatus ||
-        (model.arsEval?.status === 'QUALIFIED' ? 'Estimated top ' + Math.max(0.01, 100 - model.arsEval.ctPercentile).toFixed(2) + '% · ' + model.arsEval.eligibleCount + ' eligible modes' : model.singleEval?.tier ? mode.toUpperCase() + ' mode' : '');
+      const reasons = [...(model.arsEval?.estimateReasons || []), ...(model.stale ? ['Cached data is stale'] : [])];
+      detail.textContent = model.isPendingArs ? 'Loading public stats' : model.arsEval?.tier && model.arsEval.status === 'PROVISIONAL' ? 'Provisional tier · low confidence' : model.isApprox ? 'Estimated · ' + (model.stale ? 'Stale data' : model.arsEval?.reducedCount ? 'Reduced confidence' : model.arsEval?.hasApproximateMode ? 'Daily mapping' : 'Reference range') : model.provisionalStatus === 'UNRANKED' ? 'Insufficient eligible games' : model.provisionalStatus === 'PROVISIONAL' ? 'No eligible modes · see details' : model.provisionalStatus ||
+        (model.arsEval?.status === 'QUALIFIED' ? model.arsEval.rangeLimited ? 'Tier resolved · reference limit' : 'Estimated top ' + Math.max(0.01, 100 - model.arsEval.ctPercentile).toFixed(2) + '% · ' + model.arsEval.eligibleCount + ' eligible modes' : '');
+      if (reasons.length) badge.title = reasons.join(' · ');
       const rank = document.createElement('span'); rank.className = 'ct-profile-rank';
       while (badge.firstChild) rank.appendChild(badge.firstChild);
       badge.append(caption, rank, detail);
@@ -649,6 +651,21 @@
     ranked.sort((a,b) => b.score - a.score);
     return ranked[0]?.el || null;
   }
+  // Put the large badge on a separate row, never inside the nickname/action strip.
+  // Walk out of inline elements, headings and horizontal flex/grid containers.
+  function profileRowAnchor(name) {
+    let anchor = name;
+    while (anchor.parentElement && anchor.parentElement !== document.body) {
+      const parent = anchor.parentElement;
+      const style = getComputedStyle(parent);
+      const row = (style.display.includes('flex') && !style.flexDirection.startsWith('column')) || style.display.includes('grid');
+      const inline = style.display.startsWith('inline') || /^(SPAN|A|H[1-6]|P|BUTTON)$/.test(parent.tagName);
+      const clips = ['hidden','clip'].includes(style.overflowY);
+      if (!row && !inline && !clips) break;
+      anchor = parent;
+    }
+    return anchor;
+  }
   function profileFallbackAnchor() {
     // Last resort: mount visibly at the top of the profile content, not in site navigation.
     return [...document.querySelectorAll('main, [role="main"], #content, #main-content, [class*="profile-page"], [class*="profile-header"], [class*="profile-card"]')]
@@ -661,7 +678,7 @@
     let profileFallbackAnchorForScan = null;
     if (settings.replaceProfileRatings && username) {
       const anchor = findProfileName(username);
-      if (anchor) putSocialBadge(anchor, username, 'profile', mode, seen);
+      if (anchor) putSocialBadge(profileRowAnchor(anchor), username, 'profile', mode, seen);
       else { profileFallbackAnchorForScan = profileFallbackAnchor(); putSocialBadge(profileFallbackAnchorForScan, username, 'profile', mode, seen, true); }
     }
     const listRoute = /(?:^|\/)(?:leaderboards?|friends?|leagues?|standings|division|divisions)(?:\/|$)/i.test(location.pathname);
@@ -759,7 +776,7 @@
 
     const title = document.createElement("span");
     title.className = "ct-tt-title";
-    title.textContent = "Chess Tiers · ARS 2.1 / PRD v0.5";
+    title.textContent = "Chess Tiers · ARS 2.2 / PRD v0.6";
 
     const sub = document.createElement("span");
     sub.className = "ct-tt-sub";
@@ -781,7 +798,7 @@
 
     const hideNums = settings.hideOriginalRating;
 
-    if (model.arsEval && model.arsEval.status === "QUALIFIED") {
+    if (model.arsEval && model.arsEval.tier) {
       const topPct = Math.max(0.01, 100 - model.arsEval.ctPercentile);
       const line1 = document.createElement("div");
       const strong1 = document.createElement("strong");
@@ -789,8 +806,15 @@
       line1.appendChild(strong1);
 
       const line2 = document.createElement("div");
-      line2.textContent = `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${model.arsEval.eligibleCount}`;
+      line2.textContent = model.arsEval.status === "PROVISIONAL" ? "PROVISIONAL · Low confidence" : `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${model.arsEval.eligibleCount}`;
       metrics.append(line1, line2);
+      const reasons = [...(model.arsEval.estimateReasons || []), ...(model.stale ? ['Cached data is stale'] : [])];
+      if (reasons.length) {
+        const note = document.createElement('div');
+        note.className = 'ct-tt-estimate';
+        note.textContent = reasons.join(' · ');
+        metrics.appendChild(note);
+      }
     } else if (model.singleEval && model.singleEval.tier) {
       const topPct = Math.max(0.01, 100 - model.singleEval.percentile);
       const line1 = document.createElement("div");
@@ -809,14 +833,14 @@
       const line1 = document.createElement("div");
       line1.textContent = model.provisionalStatus || "UNRANKED";
       const line2 = document.createElement("div");
-      line2.textContent = "No eligible game modes";
+      line2.textContent = model.arsEval?.historicalCount ? "No eligible active modes · historical ratings below" : "No eligible game modes";
       metrics.append(line1, line2);
     }
 
     summary.append(tierBig, metrics);
     el.appendChild(summary);
 
-    // ARS 2.1 종목별 분해 테이블
+    // ARS 2.2 종목별 분해 테이블
     if (model.arsEval && Array.isArray(model.arsEval.modes)) {
       const table = document.createElement("table");
       table.className = "ct-tt-table";
@@ -824,8 +848,8 @@
       const thead = document.createElement("thead");
       const hr = document.createElement("tr");
       const cols = hideNums
-        ? ["Mode", "Status", "Weight"]
-        : ["Mode", "Rating", "RER", "Status"];
+        ? ["Mode", "RD", "Status / weight"]
+        : ["Mode", "Rating", "RD", "RER", "Status / weight"];
       cols.forEach((c, idx) => {
         const th = document.createElement("th");
         th.textContent = c;
@@ -844,44 +868,26 @@
         tdMode.textContent = m.label + (m.isApproximate ? "*" : "");
         tr.appendChild(tdMode);
 
-        if (hideNums) {
-          const tdStatus = document.createElement("td");
-          tdStatus.className = "ct-tt-num";
-          tdStatus.textContent = m.eligible ? "Eligible" : m.reasonText;
-          const tdShare = document.createElement("td");
-          tdShare.className = "ct-tt-num";
-          tdShare.textContent = m.eligible ? `${Math.round(m.weightShare * 100)}%` : "-";
-          tr.append(tdStatus, tdShare);
-        } else {
-          const tdRaw = document.createElement("td");
-          tdRaw.className = "ct-tt-num";
-          tdRaw.textContent = m.rawRating !== null ? String(m.rawRating) : "-";
-
-          const tdRer = document.createElement("td");
-          tdRer.className = "ct-tt-num";
-          tdRer.textContent = m.eligible ? String(Math.round(m.rer)) : "-";
-
-          const tdStatus = document.createElement("td");
-          tdStatus.className = "ct-tt-num";
-          tdStatus.textContent = m.eligible
-            ? `${Math.round(m.weightShare * 100)}%`
-            : m.reasonCode === "NOT_PLAYED"
-              ? "Not played"
-              : "Excluded";
-
-          tr.append(tdRaw, tdRer, tdStatus);
-        }
+        if (m.reducedConfidence) tr.classList.add("ct-row-reduced");
+        const cell = (value, cls="ct-tt-num") => {const td=document.createElement("td");td.className=cls;td.textContent=value;return td;};
+        if (!hideNums) tr.appendChild(cell(m.rawRating !== null ? String(m.rawRating) : "—"));
+        tr.appendChild(cell(m.rd == null ? "—" : `${m.rd}${m.rdFallback ? "†" : ""}`));
+        if (!hideNums) tr.appendChild(cell(m.eligible ? String(Math.round(m.rer)) : "—"));
+        tr.appendChild(cell(ARS.describeMode(m), "ct-tt-status"));
         tbody.appendChild(tr);
       }
       table.appendChild(tbody);
       el.appendChild(table);
+      const note=document.createElement("div");note.className="ct-tt-estimate";
+      note.textContent="RD ≤100 standard · >100–200 reduced · >200 excluded. † Missing RD fallback. Inactive ratings are historical only.";
+      el.appendChild(note);
     }
 
     const footer = document.createElement("div");
     footer.className = "ct-tt-footer";
     const ds = ARS.getDataset(settings.datasetId);
     const left = document.createElement("span");
-    left.textContent = `Dataset: ${ds.shortName}`;
+    left.textContent = `Calibration: ${ds.shortName}`;
     const right = document.createElement("span");
     right.textContent = model.isPendingArs ? "Loading PubAPI data..." : model.arsEval?.hasApproximateMode ? "* Includes approximate distributions" : "0+ to 5- (18 tiers)";
     footer.append(left, right);

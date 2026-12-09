@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     page.on('pageerror', lambda err: errors.append(str(err)))
     page.set_content(re.sub(r'<script src="[^\"]+"></script>', '', (root/'popup.html').read_text()))
     page.add_style_tag(path=root/'popup.css')
-    page.evaluate('''window.chrome = {storage:{sync:{get(defaults,cb){cb(defaults)},set(){}}},runtime:{lastError:null,sendMessage(msg,cb){if(msg.type==='CLEAR_CACHE')return cb({ok:true,cleared:3});if(msg.username==='missing')return cb({ok:false,error:'Account not found'});cb({ok:true,username:msg.username,stats:{chess_rapid:{last:{rating:1100,rd:60,date:Math.floor(Date.now()/1000)},record:{win:30,loss:30}}}})}}};''')
+    page.evaluate('''window.chrome = {storage:{sync:{get(defaults,cb){cb(defaults)},set(){}}},runtime:{lastError:null,sendMessage(msg,cb){if(msg.type==='CLEAR_CACHE')return cb({ok:true,cleared:3});if(msg.username==='missing')return cb({ok:false,error:'Account not found'});cb({ok:true,username:msg.username,stats:{chess_rapid:{last:{rating:msg.username==='highrated'?3000:1100,rd:msg.username==='provisional'?155:msg.username==='excluded'?250:60,date:Math.floor(Date.now()/1000)},record:{win:30,loss:30}}}})}}};''')
     for name in ['distributions.js','ars.js','promotion.js','popup.js']:
         page.add_script_tag(path=root/name)
     assert page.locator('html').get_attribute('lang') == 'en'
@@ -28,6 +28,20 @@ with sync_playwright() as pw:
     page.locator('#lookup-username').fill('alice')
     page.locator('#btn-lookup').click()
     assert 'Eligible modes: 1' in page.locator('#lookup-result').inner_text()
+    page.locator('#lookup-username').fill('highrated')
+    page.locator('#btn-lookup').click()
+    assert page.locator('.lookup-tier-badge').inner_text() == '0+'
+    assert 'Above reference range' in page.locator('#lookup-result').inner_text()
+    page.locator('#lookup-username').fill('provisional')
+    page.locator('#btn-lookup').click()
+    assert page.locator('.lookup-tier-badge').inner_text().startswith('~')
+    assert 'Low confidence' in page.locator('#lookup-result').inner_text()
+    assert 'Reduced confidence (RD 155)' in page.locator('#lookup-result').inner_text()
+    assert page.locator('.lookup-next').count()==0
+    page.locator('#lookup-username').fill('excluded')
+    page.locator('#btn-lookup').click()
+    assert page.locator('.lookup-tier-badge').inner_text()=='PROV'
+    assert 'RD too high (250 > 200)' in page.locator('#lookup-result').inner_text()
     assert not re.search('[가-힣]', page.locator('body').text_content())
     assert not errors, errors
     browser.close()

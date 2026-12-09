@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[1]
 mock = '''window.calls = {}; window.settingsListener = null;
 window.chrome = {runtime:{lastError:null,sendMessage(msg,cb){
   window.calls[msg.username]=(window.calls[msg.username]||0)+1;
-  setTimeout(()=>cb(msg.username==='faileduser'?{ok:false}:msg.username==='missinguser'?{ok:false,notFound:true}:{ok:true,stats:{chess_rapid:{last:{rating:1100,rd:60,date:Math.floor(Date.now()/1000)},record:{win:30,loss:30}},chess_blitz:{last:{rating:1400,rd:60,date:Math.floor(Date.now()/1000)},record:{win:40,loss:30}}}}),30);
+  setTimeout(()=>cb(msg.username==='faileduser'?{ok:false}:msg.username==='missinguser'?{ok:false,notFound:true}:{ok:true,stats:{chess_rapid:{last:{rating:msg.username==='titledplayer'?3000:1100,rd:60,date:Math.floor(Date.now()/1000)},record:{win:30,loss:30}},chess_blitz:{last:{rating:msg.username==='titledplayer'?3100:1400,rd:60,date:Math.floor(Date.now()/1000)},record:{win:40,loss:30}}}}),30);
 }},storage:{sync:{get(defaults,cb){cb(defaults)}},onChanged:{addListener(fn){window.settingsListener=fn}}}};'''
 html = '''<html><body><nav><a href="/member/alice">alice</a></nav><main>
 <h1 class="profile-card-username">alice</h1><a href="/stats/live/rapid/alice"><span class="stat-section-user-rating">1100</span></a>
@@ -48,7 +48,7 @@ with sync_playwright() as pw:
     page.wait_for_function("!document.querySelector('.ct-profile-hero, .ct-social-preview, [data-ct-profile-stat]')")
     assert page.locator('.stat-section-user-rating').is_visible()
     page.evaluate("settingsListener({replaceProfileRatings:{newValue:true},showListTiers:{newValue:true},calcMode:{newValue:'single'}},'sync')")
-    page.wait_for_function("document.querySelector('.ct-profile-caption')?.textContent.includes('ARS 2.1')")
+    page.wait_for_function("document.querySelector('.ct-profile-caption')?.textContent.includes('ARS 2.2')")
     assert page.locator('.ct-profile-hero .ct-badge-tag').count()==1
     page.evaluate("fixtureLocation.pathname='/leagues'; document.querySelector('main').innerHTML='<div class=\"league-standings\"><a href=\"/member/erin\">erin</a><span>999</span></div>'")
     page.wait_for_function("document.querySelector('.ct-social-list')?.getAttribute('aria-label').startsWith('erin ')")
@@ -57,8 +57,20 @@ with sync_playwright() as pw:
     # Regression: Korean URL and a completely unknown nickname class, inside a user-card.
     page.evaluate("""fixtureLocation.pathname='/ko/member/newplayer'; document.querySelector('main').innerHTML='<div class="user-card" style="display:flex;align-items:center"><img width="100" height="100"><div class="renamed-heading" style="font-size:28px">NewPlayer</div><span>국기</span><button>프로필 편집</button></div>'""")
     page.wait_for_function("document.querySelector('.ct-profile-hero')?.getAttribute('aria-label').startsWith('newplayer ')")
-    assert page.locator('.renamed-heading + .ct-profile-hero').is_visible()
+    assert page.locator('.user-card + .ct-profile-hero').is_visible()
+    assert page.locator('.user-card .ct-profile-hero').count()==0
     page.wait_for_function("!document.querySelector('.ct-profile-hero').hasAttribute('aria-busy')")
+    # Constrained desktop/mobile profile header. The extension must not squeeze the name or actions.
+    page.evaluate("""fixtureLocation.pathname='/member/titledplayer'; document.querySelector('main').innerHTML='<section class="profile-card" style="width:100%;box-sizing:border-box;padding:10px;background:#30302d"><div class="profile-header" style="display:flex;gap:8px;align-items:center;height:58px;overflow:hidden"><div style="display:flex;align-items:center;flex:1;min-width:0"><b>GM</b><span class="profile-card-username" style="font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">titledplayer</span></div><button style="flex:none">Follow</button></div></section>'""")
+    page.wait_for_selector('.profile-header + .ct-profile-hero[data-tier="0+"]')
+    assert '~' not in page.locator('.ct-profile-rank').inner_text()
+    assert 'reference limit' in page.locator('.ct-profile-detail').inner_text()
+    assert 'Above reference range' in page.locator('.ct-profile-hero').get_attribute('title')
+    for width in (1100, 390, 320):
+        page.set_viewport_size({'width':width,'height':800})
+        assert page.evaluate("""() => { const card=document.querySelector('.profile-card').getBoundingClientRect(), header=document.querySelector('.profile-header').getBoundingClientRect(), badge=document.querySelector('.ct-profile-hero').getBoundingClientRect(); return badge.top>=header.bottom && badge.left>=card.left && badge.right<=card.right && badge.bottom<=card.bottom; }""")
+        assert page.locator('.profile-header .ct-badge').count()==0
+    page.set_viewport_size({'width':1100,'height':800})
     # Header not yet loaded: show URL-based fallback, then relocate when nickname appears.
     page.evaluate("""fixtureLocation.pathname='/ko/member/faileduser'; document.querySelector('main').innerHTML='<div>프로필 로딩 중</div>'""")
     page.wait_for_selector('main > .ct-profile-fallback')

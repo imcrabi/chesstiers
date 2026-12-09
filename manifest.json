@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Chess Tiers",
   "short_name": "Chess Tiers",
-  "version": "1.0.3",
-  "description": "Chess Tiers: ARS 2.1 rankings, FORM crests and synchronized promotion sound.",
+  "version": "1.0.4",
+  "description": "Chess Tiers: ARS 2.2 rankings, FORM crests and synchronized promotion sound.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

@@ -354,3 +354,34 @@
 .ct-badge-icon{width:15px;height:15px}.ct-badge-large .ct-badge-icon{width:21px;height:21px}.ct-profile-rank .ct-badge-icon{width:40px;height:40px}
 
 .ct-form.ct-cinema-finished .ct-form-subline,.ct-form.ct-cinema-finished .ct-form-subring{display:none!important}
+
+/* v1.0.4: independent profile row, not a flex item in the username strip. */
+.ct-badge.ct-profile-hero {
+  display: flex !important;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  margin: 10px 0 12px;
+  padding: 10px 16px;
+  align-self: flex-start;
+  grid-column: 1 / -1;
+  clear: both;
+  transform: none;
+  box-sizing: border-box;
+}
+.ct-badge.ct-profile-hero:hover { transform: none; }
+.ct-profile-caption, .ct-profile-detail { max-width: 100%; overflow-wrap: anywhere; }
+.ct-tt-estimate { font-size: 10px; color: #c2c8d2; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .ct-badge.ct-profile-hero { padding: 8px 12px; margin: 8px 0; }
+  .ct-profile-rank .ct-badge-icon, .ct-profile-rank .ct-badge-icon svg { width: 32px; height: 32px; }
+}
+/* ARS 2.2 diagnostics: preserve compact badges and readable reasons. */
+#ct-hover-tooltip {width:min(368px,calc(100vw - 24px));}
+.ct-tt-status {text-align:right; overflow-wrap:anywhere; line-height:1.3; max-width:145px;}
+.ct-tt-table tr.ct-row-ineligible td {opacity:1;color:#a5acba;}
+.ct-tt-table tr.ct-row-reduced .ct-tt-status {color:#E5B36B;}
+.ct-tt-tier-big {flex-shrink:0;margin-right:8px;}
+.ct-tt-sub {overflow-wrap:anywhere;min-width:0;}
+.ct-tt-table + .ct-tt-estimate {margin-top:6px;}

@@ -131,9 +131,11 @@ test("6. 최소 경기 수 미달, RD 초과, 비활성 종목 제외 및 UNRANK
     { nowMs: NOW }
   );
   assert.equal(provisional.status, "PROVISIONAL");
-  assert.equal(provisional.tier, null);
+  assert.ok(provisional.tier);
+  assert.equal(provisional.isTierEstimated,true);
+  assert.equal(provisional.confidence,"LOW");
   assert.equal(provisional.modes.find((m) => m.mode === "rapid").reasonCode, "INSUFFICIENT_GAMES");
-  assert.equal(provisional.modes.find((m) => m.mode === "blitz").reasonCode, "HIGH_RD");
+  assert.equal(provisional.modes.find((m) => m.mode === "blitz").reasonCode, "REDUCED_RD");
   assert.equal(provisional.modes.find((m) => m.mode === "bullet").reasonCode, "INACTIVE");
   assert.equal(provisional.modes.find((m) => m.mode === "daily").reasonCode, "INACTIVE");
 });
@@ -166,4 +168,61 @@ for (const t of ARS.getTierThresholds("chessratinghq_2026_07")) {
     `#${String(t.rankIndex).padStart(2, "0")} | ${t.label.padEnd(2)} | minPct=${String(t.minPercentile).padStart(4)}% | top=${String(t.topPercent).padStart(5)}% | Rapid=${t.minCtRatingDisplay}`
   );
 }
+
+
+// v1.0.4: range warnings do not imply uncertainty in every tier label.
+test("9. Reference-range limits and genuine estimation are distinguished", () => {
+  const stats = (rating, rd=40) => ({last:{rating,rd,date:recentSec},record:{win:100,loss:100}});
+  const run = blocks => ARS.evaluatePubApiStats(blocks,{nowMs:NOW});
+  const high = run({chess_rapid:stats(3000),chess_blitz:stats(3100)});
+  assert.equal(high.tier.label,"0+");
+  assert.equal(high.isTierEstimated,false);
+  assert.equal(high.isEstimated,true); // strict verification unchanged
+  assert.equal(high.rangeLimited,true);
+  assert.ok(high.estimateReasons[0].includes("Above reference range"));
+  const uncertain = run({chess_rapid:stats(900),chess_blitz:stats(3100)});
+  assert.notEqual(uncertain.tier.label,"0+");
+  assert.equal(uncertain.isTierEstimated,true);
+  const missing = run({chess_rapid:stats(3000,null)});
+  assert.equal(missing.isTierEstimated,true);
+  assert.ok(missing.estimateReasons.includes("Missing RD (fallback)"));
+  const daily = run({chess_rapid:stats(3000),chess_daily:stats(1900)});
+  assert.equal(daily.isTierEstimated,true);
+  assert.ok(daily.estimateReasons.includes("Approximate Daily mapping"));
+  const normal = run({chess_rapid:stats(1200)});
+  assert.equal(normal.isTierEstimated,false);
+  assert.deepEqual(normal.estimateReasons,[]);
+});
+
+test("10. RD boundaries, weighting and provisional tiers", () => {
+  const stats=(rating,rd,date=recentSec,games=60)=>({last:{rating,rd,date},record:{win:games}});
+  const run=blocks=>ARS.evaluatePubApiStats(blocks,{nowMs:NOW});
+  for(const rd of [100,100.01,150,200,200.01,350]){
+    const res=run({chess_rapid:stats(1255,rd)});
+    assert.equal(res.eligibleCount,rd<=200?1:0);
+    assert.equal(res.status,rd<=100?"QUALIFIED":"PROVISIONAL");
+    assert.equal(Boolean(res.tier),rd<=200);
+    if(rd>100&&rd<=200){assert.equal(res.isTierEstimated,true);assert.equal(res.confidence,"LOW");assert.equal(res.ctRating,1255);}
+  }
+  const mixed=run({chess_rapid:stats(1255,50),chess_blitz:stats(1130,150)});
+  assert.equal(mixed.status,"QUALIFIED");assert.equal(mixed.standardCount,1);assert.equal(mixed.reducedCount,1);
+  assert.equal(mixed.confidence,"REDUCED");assert.equal(mixed.isEstimated,true);
+  assert.ok(Math.abs(mixed.modes[1].weightShare-1/6)<1e-9);
+  assert.ok(ARS.describeMode(mixed.modes[1]).includes("Reduced confidence"));
+  const missing=run({chess_rapid:stats(1200,undefined)});assert.equal(missing.status,"PROVISIONAL");assert.ok(missing.tier);assert.equal(missing.isTierEstimated,true);
+});
+test("11. Exclusion diagnostics and historical rating isolation",()=>{
+  const mk=(r,rd,d,n)=>({last:{rating:r,rd,date:d},record:{win:n}});
+  const res=ARS.evaluatePubApiStats({chess_rapid:mk(1255,225,staleRealtimeSec,12),chess_blitz:mk(1130,70,staleRealtimeSec,60),chess_bullet:mk(1158,80,undefined,60),chess_daily:mk(610,50,recentSec,9)},{nowMs:NOW});
+  assert.equal(res.tier,null);assert.equal(res.status,"PROVISIONAL");
+  assert.equal(res.historicalCount,1);assert.equal(res.modes[1].rawRating,1130);assert.equal(res.modes[1].weightShare,0);
+  assert.deepEqual(res.modes[0].reasons.map(r=>r.code),["INSUFFICIENT_GAMES","HIGH_RD","INACTIVE"]);
+  assert.equal(res.modes[2].reasonCode,"UNKNOWN_ACTIVITY");assert.ok(ARS.describeMode(res.modes[1]).includes("last rating only"));
+});
+test("12. Estimated high-RD promotions cannot trigger verified motion",()=>{
+  const snap=(r,w,rd)=>({chess_rapid:{last:{rating:r,rd,date:recentSec},record:{win:w,loss:20}}});
+  assert.equal(ARS.compareGameSnapshots(snap(490,20,120),snap(500,21,120),"rapid",490,500,NOW),null);
+  assert.equal(ARS.compareGameSnapshots(snap(490,20,120),snap(500,21,80),"rapid",490,500,NOW),null);
+  assert.equal(ARS.compareGameSnapshots(snap(490,20,80),snap(500,21,80),"rapid",490,500,NOW).direction,"PROMOTED");
+});
 console.log(`\n총 ${passed}개 테스트 모두 통과.`);

@@ -1,10 +1,10 @@
 /**
- * Chess Tiers — ARS 2.1 적응형 레이팅 환산 및 18단계 티어 판정 엔진
+ * Chess Tiers — ARS 2.2 적응형 레이팅 환산 및 18단계 티어 판정 엔진
  *
- * Chess_Tiers_PRD.md v0.5 섹션 2, 3, 4 구현:
+ * PRD v0.6 eligibility amendment; PRD v0.5 calibration unchanged:
  * - 유효 종목 필터링: Rapid(20판), Blitz(30판), Bullet(30판), Daily(10판)
  * - 최근 활동 기준: 실시간 90일, Daily 180일
- * - RD <= 100 (누락 시 보수적 대체 RD = 100, 0으로 간주 금지)
+ * - RD <= 100 standard; 100 < RD <= 200 reduced confidence; missing RD = 100
  * - p_i = F_i(R_i), RER_i = inverse_F_rapid(p_i), w_i = 1 / (RD_i^2 + 2500)
  * - CT Rating = sum(RER_i * w_i) / sum(w_i)
  * - 판단은 반올림 전 값, 화면 표시는 정수
@@ -30,6 +30,7 @@
 
   const SUPPORTED_MODES = Object.freeze(["rapid", "blitz", "bullet", "daily"]);
   const FALLBACK_RD = 100;
+  const MAX_PROVISIONAL_RD = 200;
   const RD_WEIGHT_CONSTANT = 2500; // w_i = 1 / (RD_i^2 + 2500)
 
   function getDataset(datasetId) {
@@ -211,7 +212,7 @@
   }
 
   /**
-   * Chess.com PubAPI `/player/{username}/stats` JSON을 기반으로 ARS 2.1 통합 CT Rating 및 티어 계산
+   * Chess.com PubAPI `/player/{username}/stats` JSON을 기반으로 ARS 2.2 통합 CT Rating 및 티어 계산
    *
    * options:
    * - datasetId: 분포 데이터셋 ID
@@ -222,7 +223,6 @@
   function evaluatePubApiStats(statsJson, options) {
     const opts = options || {};
     const dataset = getDataset(opts.datasetId);
-    const includeDaily = true;
     const nowMs = typeof opts.nowMs === "number" ? opts.nowMs : Date.now();
     const rapidPoints = dataset.modes.rapid.points;
 
@@ -233,19 +233,6 @@
     for (const mode of SUPPORTED_MODES) {
       const rule = MODE_RULES[mode];
       const block = statsJson && statsJson[rule.apiKey];
-
-      if (!includeDaily && mode === "daily") {
-        modeBreakdown.push({
-          mode,
-          label: rule.label,
-          eligible: false,
-          reasonCode: "DAILY_DISABLED",
-          reasonText: "Daily disabled in settings",
-          rawRating: block && block.last ? block.last.rating : null,
-          games: 0,
-        });
-        continue;
-      }
 
       if (!block || !block.last || !Number.isFinite(block.last.rating) || block.last.rating <= 0) {
         modeBreakdown.push({
@@ -262,7 +249,7 @@
 
       const rawRating = block.last.rating;
       const rec = block.record || {};
-      const games = (rec.win || 0) + (rec.loss || 0) + (rec.draw || 0);
+      const games = [rec.win, rec.loss, rec.draw].reduce((n,v)=>n+(Number.isInteger(v)&&v>=0?v:0),0);
       if (games > 0) hasAnyPlayedGame = true;
 
       // RD 처리: 누락 시 0으로 간주하지 않고 보수적 대체 RD 100 적용 (PRD 2.2)
@@ -275,22 +262,19 @@
       const daysSinceLastGame =
         lastDateSec !== null ? (nowMs - lastDateSec * 1000) / (1000 * 60 * 60 * 24) : null;
 
-      let reasonCode = "ELIGIBLE";
-      let reasonText = "Eligible";
-
-      if (games < rule.minGames) {
-        reasonCode = "INSUFFICIENT_GAMES";
-        reasonText = `Too few games (${games}/${rule.minGames})`;
-      } else if (hasActualRd && rd > rule.maxRd) {
-        reasonCode = "HIGH_RD";
-        reasonText = `RD too high (${rd} > ${rule.maxRd})`;
-      } else if (daysSinceLastGame === null || !Number.isFinite(daysSinceLastGame) || daysSinceLastGame < -0.01) {
-        reasonCode = "UNKNOWN_ACTIVITY";
-        reasonText = "Activity date unavailable";
+      // Eligibility and confidence are separate. Retain all reasons for diagnostics.
+      const reasons = [];
+      if (games < rule.minGames) reasons.push(["INSUFFICIENT_GAMES", `Too few games (${games}/${rule.minGames})`]);
+      if (hasActualRd && rd > MAX_PROVISIONAL_RD) reasons.push(["HIGH_RD", `RD too high (${rd} > ${MAX_PROVISIONAL_RD})`]);
+      if (daysSinceLastGame === null || !Number.isFinite(daysSinceLastGame) || daysSinceLastGame < -0.01) {
+        reasons.push(["UNKNOWN_ACTIVITY", "Activity date unavailable"]);
       } else if (daysSinceLastGame > rule.activeDays) {
-        reasonCode = "INACTIVE";
-        reasonText = `Inactive for ${rule.activeDays} days (last played ${Math.floor(daysSinceLastGame)} days ago)`;
+        reasons.push(["INACTIVE", `Inactive (${Math.floor(daysSinceLastGame)}d > ${rule.activeDays}d)`]);
       }
+      const eligible = reasons.length === 0;
+      const reducedConfidence = eligible && (rd > rule.maxRd || rdFallback);
+      const reasonCode = eligible ? (rdFallback ? "RD_FALLBACK" : reducedConfidence ? "REDUCED_RD" : "ELIGIBLE") : reasons[0][0];
+      const reasonText = eligible ? (rdFallback ? "RD missing (100 fallback)" : reducedConfidence ? `Reduced confidence (RD ${rd})` : "Eligible") : reasons.map(r=>r[1]).join(" · ");
 
       const modeDist = dataset.modes[mode];
       const { percentile, outOfRange } = evaluateCdf(modeDist.points, rawRating);
@@ -300,7 +284,10 @@
       const entry = {
         mode,
         label: rule.label,
-        eligible: reasonCode === "ELIGIBLE",
+        eligible,
+        reducedConfidence,
+        historical: reasons.length === 1 && reasonCode === "INACTIVE",
+        reasons: reasons.map(r=>({code:r[0],text:r[1]})),
         reasonCode,
         reasonText,
         rawRating,
@@ -332,6 +319,13 @@
         ctPercentile: null,
         tier: null,
         eligibleCount: 0,
+        standardCount: 0,
+        reducedCount: 0,
+        confidence: "INSUFFICIENT",
+        isEstimated: false,
+        isTierEstimated: false,
+        rulesetVersion: "0.6",
+        historicalCount: modeBreakdown.filter(m=>m.historical).length,
         modes: modeBreakdown,
         datasetId: dataset.id,
         datasetName: dataset.shortName,
@@ -361,8 +355,29 @@
         ? Math.max(0, Math.ceil(nextTier.minCtRating - ctRating))
         : null;
 
+    // Distinguish a reference-range limitation from an uncertain tier label.
+    // Rapid RER is the exact input; only non-Rapid range clamping can change CT.
+    // A one-sided upper clamp cannot move a 0+ result below the top cutoff
+    // (and a one-sided lower clamp cannot move a 5- result above the bottom).
+    const above = eligibleModes.filter(m => m.outOfRange === "above");
+    const below = eligibleModes.filter(m => m.outOfRange === "below");
+    const clampedAbove = above.some(m => m.mode !== "rapid");
+    const clampedBelow = below.some(m => m.mode !== "rapid");
+    const rangeAffectsTier = (clampedAbove || clampedBelow) &&
+      !(!clampedBelow && tier.rankIndex === 0) &&
+      !(!clampedAbove && tier.rankIndex === thresholds.length - 1);
+    const standardCount = eligibleModes.filter(m=>!m.reducedConfidence).length;
+    const reducedCount = eligibleModes.length - standardCount;
+    const provisional = standardCount === 0;
+    const estimateReasons = [];
+    if (eligibleModes.some(m=>m.rd > MODE_RULES[m.mode].maxRd)) estimateReasons.push("High RD (reduced confidence): " + eligibleModes.filter(m=>m.rd > MODE_RULES[m.mode].maxRd).map(m=>m.label).join(", "));
+    if (eligibleModes.some(m => m.isApproximate)) estimateReasons.push("Approximate Daily mapping");
+    if (eligibleModes.some(m => m.rdFallback)) estimateReasons.push("Missing RD (fallback)");
+    if (above.length) estimateReasons.push("Above reference range: " + above.map(m=>m.label).join(", "));
+    if (below.length) estimateReasons.push("Below reference range: " + below.map(m=>m.label).join(", "));
+    const isTierEstimated = rangeAffectsTier || reducedCount > 0 || eligibleModes.some(m => m.isApproximate || m.rdFallback);
     return {
-      status: "QUALIFIED",
+      status: provisional ? "PROVISIONAL" : "QUALIFIED",
       source: "ars_pubapi",
       ctRating,
       ctRatingDisplay: Math.round(ctRating),
@@ -371,9 +386,17 @@
       nextTier,
       pointsToNextTier,
       eligibleCount: eligibleModes.length,
+      standardCount,
+      reducedCount,
+      confidence: provisional ? "LOW" : isTierEstimated ? "REDUCED" : "STANDARD",
+      historicalCount: modeBreakdown.filter(m=>m.historical).length,
       hasApproximateMode: eligibleModes.some((m) => m.isApproximate),
-      isEstimated: eligibleModes.some(m => m.isApproximate || m.rdFallback || m.outOfRange),
-      rulesetVersion: "0.5",
+      // Preserve conservative snapshot verification; presentation uses isTierEstimated.
+      isEstimated: estimateReasons.length > 0,
+      isTierEstimated,
+      estimateReasons,
+      rangeLimited: above.length > 0 || below.length > 0,
+      rulesetVersion: "0.6",
       datasetVersion: "crhq-2026-07-candidate",
       hasRdFallback: eligibleModes.some((m) => m.rdFallback),
       modes: modeBreakdown,
@@ -398,17 +421,24 @@
       if (count(x)!==count(y) || x?.last?.rating!==y?.last?.rating || x?.last?.rd!==y?.last?.rd || x?.last?.date!==y?.last?.date) return null;
     }
     const before=evaluatePubApiStats(beforeStats,{nowMs}), after=evaluatePubApiStats(afterStats,{nowMs});
-    if (!before.tier || !after.tier || before.isEstimated || after.isEstimated) return null;
+    if (before.status !== "QUALIFIED" || after.status !== "QUALIFIED" || !before.tier || !after.tier || before.isEstimated || after.isEstimated) return null;
     if (before.modes.filter(m=>m.eligible).map(m=>m.mode).join()!==after.modes.filter(m=>m.eligible).map(m=>m.mode).join()) return null;
     if (!before.modes.find(m=>m.mode===mode)?.eligible) return null;
     const direction=after.tier.rankIndex<before.tier.rankIndex?"PROMOTED":after.tier.rankIndex>before.tier.rankIndex?"DEMOTED":"SAME";
     return {direction,before:before.tier,after:after.tier,beforeCT:before.ctRating,afterCT:after.ctRating};
   }
 
+  function describeMode(m) {
+    if (!m.eligible) return m.reasonText + (m.historical ? " · last rating only" : "");
+    return `${Math.round(m.weightShare*100)}% weight` + (m.reducedConfidence ? ` · ${m.reasonText}` : "");
+  }
+
   return Object.freeze({
     MODE_RULES,
     SUPPORTED_MODES,
     FALLBACK_RD,
+    MAX_PROVISIONAL_RD,
+    describeMode,
     RD_WEIGHT_CONSTANT,
     getDataset,
     validateMonotonicity,

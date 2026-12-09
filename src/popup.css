@@ -454,3 +454,8 @@ body {
 }
 
 .mini-tier,.lookup-tier-badge{gap:5px}.mini-tier svg{width:15px;height:15px}.lookup-tier-badge svg{width:32px;height:32px}
+.mode-table .ct-mode-status {text-align:right; overflow-wrap:anywhere; max-width:112px; line-height:1.3;}
+.mode-table tr.ineligible td {opacity:1;color:#a5acba;}
+.mode-table tr.ct-row-reduced .ct-mode-status {color:#E5B36B;}
+.lookup-info {min-width:0;overflow-wrap:anywhere;}
+.lookup-tier-badge {flex-shrink:0;}
