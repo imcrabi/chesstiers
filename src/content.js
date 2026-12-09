@@ -17,6 +17,7 @@
     datasetId: Dist.DEFAULT_DATASET_ID,
     includeDaily: true,
     hideOriginalRating: true,
+    promotionSound: true,
     promotionAnimation: true,
     replaceChatRatings: true,
     showHoverCard: true,
@@ -25,6 +26,16 @@
   };
 
   let settings = { ...DEFAULT_SETTINGS };
+
+  // The browser requires user activation before live Web Audio playback.
+  if(window===window.top){
+    const unlockPromotionAudio=e=>{
+      if(e.isTrusted && settings.enabled && settings.promotionAnimation && settings.promotionSound)
+        void globalThis.ChessTiersPromotion?.prepareAudio();
+    };
+    document.addEventListener('pointerdown',unlockPromotionAudio,{capture:true,passive:true});
+    document.addEventListener('keydown',unlockPromotionAudio,{capture:true});
+  }
 
   // username(lowercase) -> { fetchedAt, ok, stats, notFound, error }
   const playerStatsCache = new Map();
@@ -456,7 +467,7 @@
         playerStatsCache.set(state.username,{...r,receivedAt:Date.now()});
         state.result=diff;state.status=diff?'verified':'unverified';state.done=true;
         if(diff?.direction==='PROMOTED' && settings.enabled && settings.promotionAnimation && window===window.top) {
-          try {const key='ct_promotion_v05_'+state.id; if(!sessionStorage.getItem(key)){sessionStorage.setItem(key,'1');globalThis.ChessTiersPromotion?.show(diff);}}catch(_){}
+          try {const key='ct_promotion_v05_'+state.id; if(!sessionStorage.getItem(key)){sessionStorage.setItem(key,'1');globalThis.ChessTiersPromotion?.show(diff,false,settings.promotionSound);}}catch(_){}
         }
         scheduleRun();return;
       }

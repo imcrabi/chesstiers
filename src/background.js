@@ -262,6 +262,7 @@ chrome.runtime.onInstalled.addListener(() => {
     datasetId: "prd_v0_5", // "chessratinghq_2026_07" | "prd_v0_4_approx"
     includeDaily: true,
     hideOriginalRating: true,        // 툴팁에서도 원본 숫자 레이팅 숨김 여부
+    promotionSound: true,
     promotionAnimation: true,       // PubAPI 미인정 계정에 현재 화면 레이팅 추정치(~티어) 표시 여부
     replaceChatRatings: true,        // 채팅 시작/종료 메시지의 레이팅 치환/숨김
     showHoverCard: true,             // 배지 호버 시 ARS 2.0 상세 툴팁 카드 표시

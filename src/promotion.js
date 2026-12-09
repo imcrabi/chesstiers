@@ -26,24 +26,49 @@
   }
   globalThis.ChessTiersCrests=Object.freeze({svg,name:tierName,parts,steps});
   let dismissCurrent=null;
-  function playSound(subTier=false){ // original synthesized sound design; only called after explicit preview interaction.
-    try{
-      const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return null;
-      const ac=new AC(), master=ac.createGain();master.gain.value=.24;master.connect(ac.destination);const s=ac.currentTime+.04;
-      function tone(at,f,d,amp,type='sine',to=f){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,s+at);o.frequency.exponentialRampToValueAtTime(Math.max(1,to),s+at+d);g.gain.setValueAtTime(.0001,s+at);g.gain.exponentialRampToValueAtTime(amp,s+at+.012);g.gain.exponentialRampToValueAtTime(.0001,s+at+d);o.connect(g);g.connect(master);o.start(s+at);o.stop(s+at+d+.02);}
-      if(subTier){
-        tone(0,180,.16,.13,"sine",96);tone(.56,440,.16,.09,"triangle");
-        tone(.82,140,.32,.16,"sine",70);tone(1.12,660,.24,.1,"sine");
-        tone(1.55,96,.35,.25,"sine",55);[330,440,554.37].forEach((f,i)=>tone(1.74+i*.045,f,.88,.10,"sine"));
-        tone(2.3,880,.4,.045,"triangle");
-      }else{
-      [0,.48,.96,1.44].forEach((at,i)=>{tone(at,120+i*34,.13,.17,'sine',64);tone(at,880+i*165,.075,.045,'triangle');});
-      tone(1.68,70,.65,.2,'sine',156);tone(2.16,90,.48,.55,'sine',38);
-      [220,330,440,554.37,660].forEach((f,i)=>tone(2.16+i*.035,f,1.5,.11,'sine',f));
-      tone(2.88,880,.55,.055,'triangle');tone(3.36,1320,.35,.035,'sine');
-      }
-      ac.resume().catch(()=>{});return ()=>{ac.close().catch(()=>{});};
-    }catch(_){return null;}
+  // Preload the packaged tracks and unlock Web Audio on real user interaction.
+  // No remote media, no repeated playback on late API results, no autoplay workaround.
+  const audioFiles={main:'ascension.mp3',sub:'precision.mp3'};
+  let audioContext=null, audioLoading=null;
+  const audioBuffers=new Map();
+  function audioUrl(file){
+    return globalThis.ChessTiersAudioUrls?.[file] || globalThis.chrome?.runtime?.getURL?.('assets/audio/'+file) || new URL('../assets/audio/'+file,document.baseURI).href;
+  }
+  function prepareAudio(){
+    try {
+      const AC=globalThis.AudioContext||globalThis.webkitAudioContext;
+      if(!AC)return Promise.resolve();
+      if(!audioContext||audioContext.state==='closed')audioContext=new AC();
+      const ac=audioContext;
+      const resumed=ac.resume().catch(()=>{});
+      if(!audioLoading)audioLoading=Promise.all(Object.entries(audioFiles).map(async ([kind,file])=>{
+        try{
+          const response=await fetch(audioUrl(file));
+          if(!response.ok)return;
+          audioBuffers.set(kind,await ac.decodeAudioData(await response.arrayBuffer()));
+        }catch(_){}
+      }));
+      return Promise.all([resumed,audioLoading]);
+    }catch(_){return Promise.resolve();}
+  }
+  function playSound(subTier,started){
+    let stopped=false,source=null;
+    function begin(){
+      if(stopped||!audioContext||audioContext.state!=='running')return;
+      const buffer=audioBuffers.get(subTier?'sub':'main');
+      const offset=Math.max(0,(performance.now()-started)/1000);
+      if(!buffer||offset>.35||offset>=buffer.duration)return;
+      try{
+        source=audioContext.createBufferSource();source.buffer=buffer;
+        const gain=audioContext.createGain();gain.gain.value=.75;
+        source.connect(gain);gain.connect(audioContext.destination);
+        source.onended=()=>{try{source.disconnect();gain.disconnect();}catch(_){}};
+        source.start(0,offset);
+      }catch(_){}
+    }
+    if(audioBuffers.has(subTier?'sub':'main'))begin();
+    else if(audioLoading)audioLoading.then(begin).catch(()=>{});
+    return ()=>{stopped=true;try{source?.stop();}catch(_){}};
   }
   function show(diff,preview=false,sound=false){
     if(!diff?.before||!diff?.after||typeof document==='undefined'||document.querySelector('.ct-reveal'))return;
@@ -66,7 +91,7 @@
     function finish(){if(finished||closed)return;finished=true;cancelAnimationFrame(raf);root.classList.add('ct-cinema-finished');go.focus({preventScroll:true});}
     function close(){if(closed)return;closed=true;cancelAnimationFrame(raf);clearTimeout(timeout);stopAudio?.();root.remove();document.removeEventListener('keydown',key,true);reduced.removeEventListener?.('change',motion);dismissCurrent=null;if(previous?.isConnected)previous.focus({preventScroll:true});}
     function key(e){if(e.key==='Escape'||e.key==='Enter'){e.preventDefault();e.stopPropagation();close();}else if(e.key==='Tab'){e.preventDefault();(finished&&document.activeElement===skip?go:skip).focus({preventScroll:true});}}
-    function motion(){if(reduced.matches)finish();}
+    function motion(){if(reduced.matches){stopAudio?.();finish();}}
     dismissCurrent=close;skip.addEventListener('click',close);go.addEventListener('click',close);document.body.append(root);skip.focus({preventScroll:true});document.addEventListener('keydown',key,true);reduced.addEventListener?.('change',motion);
     const start=performance.now();
     function frame(now){if(closed||finished)return;const t=(now-start)/1000;
@@ -83,7 +108,7 @@
       }
       if(t>=duration)finish();else raf=requestAnimationFrame(frame);
     }
-    if(reduced.matches)finish();else{if(preview&&sound)stopAudio=playSound(subTier);raf=requestAnimationFrame(frame);}timeout=setTimeout(close,18000);
+    if(reduced.matches)finish();else{if(sound)stopAudio=playSound(subTier,start);raf=requestAnimationFrame(frame);}timeout=setTimeout(close,18000);
   }
-  globalThis.ChessTiersPromotion=Object.freeze({show,dismiss(){dismissCurrent?.();}});
+  globalThis.ChessTiersPromotion=Object.freeze({show,prepareAudio,dismiss(){dismissCurrent?.();}});
 })();

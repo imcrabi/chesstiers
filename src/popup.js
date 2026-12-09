@@ -13,6 +13,7 @@
     datasetId: Dist.DEFAULT_DATASET_ID,
     includeDaily: true,
     hideOriginalRating: true,
+    promotionSound: true,
     promotionAnimation: true,
     replaceChatRatings: true,
     showHoverCard: true,
@@ -28,6 +29,7 @@
     "showHoverCard",
     "replaceChatRatings",
     "promotionAnimation",
+    "promotionSound",
     "replaceProfileRatings",
     "showListTiers",
   ];

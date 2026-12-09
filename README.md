@@ -1,6 +1,6 @@
 # Chess Tiers — Chrome Extension
 
-![Version](https://img.shields.io/badge/version-1.1.0-blue)
+![Version](https://img.shields.io/badge/version-1.0.3-blue)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-orange)
 
 A Manifest V3 Chrome extension that replaces numerical ratings on Chess.com with an **18-tier ranking system (0+ to 5-)** using the **ARS 2.1 Adaptive Rating System** defined in the PRD v0.5 amendment.
@@ -12,11 +12,11 @@ A Manifest V3 Chrome extension that replaces numerical ratings on Chess.com with
 - **18 tiers:** From 0+ (top 0.1%) to 5- (lowest tier).
 - **ARS 2.1:** Combines eligible Rapid, Blitz, Bullet, and Daily ratings using Chess.com's Published Data API. Puzzles and variants are excluded.
 - **One fixed PRD v0.5 calibration:** Uses the candidate 2026-07 Chess Rating HQ distribution and approximate Daily mapping. The older PRD v0.4 preset and single-mode option cannot change the ranking. Reported mode samples: Rapid 13,508, Blitz 9,361, Bullet 5,085. This is a candidate dataset, not a verified population census.
-- **FORM visual identity and promotions:** Six original geometric chess crests, eighteen sub-tier variants, a 4.32-second main-tier shape-morph sequence and a 3.28-second sub-tier precision sequence, and tier-colored reveals. The preview supports all 17 adjacent promotions, plus optional original synthesized sound timed to the motion. Live game promotions are silent. Supports skipping, keyboard dismissal and reduced motion. No external assets or network requests for the motion.
+- **FORM visual identity and promotions:** Six original geometric chess crests, eighteen sub-tier variants, a 4.32-second main-tier shape-morph sequence and a 3.28-second sub-tier precision sequence, and tier-colored reveals. The preview supports all 17 adjacent promotions, with original ASCENSION (main-tier) and PRECISION (sub-tier) soundtracks bundled locally. Live verified promotions play the appropriate track when sound is enabled and the browser permits audio playback. Supports skipping, keyboard dismissal and reduced motion. No external assets or network requests for the motion or soundtrack.
 - **Gameplay integration:** Player rating displays, post-game promotion/demotion indicators, and rating messages in chat.
 - **Enhanced profiles:** Large 34px tier panel with percentile and eligible mode count, including localized profile URLs, profile tabs, and fallback placement.
 - **Player previews and social lists:** Tier badges beside usernames in supported preview cards, leaderboards, friends lists, and leagues. League points and positions are unchanged.
-- **Configurable visibility:** Independently control profile/preview and user-list badges, hover details, numerical ratings, chat ratings, and promotion animation. Settings apply without a page reload.
+- **Configurable visibility:** Independently control profile/preview and user-list badges, hover details, numerical ratings, chat ratings, promotion animation, and promotion sound. Settings apply without a page reload.
 - **Status indicators:** `…` (loading), `—` (request failed), `N/A` (account not found), `UNRANKED` / `PROV` (unranked or provisional), and `~` (estimated tier).
 - **Performance:** Near-viewport lookup, up to five pending content-side requests, sequential background requests, caching, duplicate request prevention, and SPA navigation detection.
 - **Accessibility:** PRD Section 15.2 dark colors (`#10131B`, `#191E29`), tier-specific colors, icons, symbols, and border styles.
@@ -92,9 +92,17 @@ python tests/social-browser.test.py
 python tests/popup-browser.test.py
 python tests/promotion-browser.test.py
 python tests/cinematic-browser.test.py
+python tests/audio-browser.test.py
 ```
 
 ## Release History
+
+### v1.0.3 — FORM Sonic Identity
+
+- Added the original ASCENSION (4.32 s) and PRECISION (3.28 s) stereo MP3 soundtracks to verified live promotions and the preview.
+- Selects the soundtrack based on whether the main tier changes; skips late audio rather than desynchronizing it.
+- Added an independent Promotion Sound switch. Skipping a reveal stops its soundtrack; reduced-motion mode remains silent. Browser autoplay restrictions may also result in a silent reveal.
+- ARS 2.1, PRD v0.5, tier thresholds and verification logic are unchanged.
 
 ### v1.0.2
 
