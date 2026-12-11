@@ -1,16 +1,16 @@
 # Chess Tiers — Chrome Extension
 
-![Version](https://img.shields.io/badge/version-1.0.5-blue)
+![Version](https://img.shields.io/badge/version-1.0.6-blue)
 ![Manifest](https://img.shields.io/badge/Manifest-V3-orange)
 
-A Manifest V3 Chrome extension that replaces numerical ratings on Chess.com with an **18-tier ranking system (0+ to 5-)** using the **ARS 2.2 Adaptive Rating System** defined in the PRD v0.6 eligibility amendment, using the unchanged v0.5 calibration.
+A Manifest V3 Chrome extension that replaces numerical ratings on Chess.com with an **18-tier ranking system (0+ to 5-)** using the **ARS 2.3 Adaptive Rating System** defined in the PRD v0.7 eligibility amendment, using the unchanged v0.5 calibration.
 
 > Unofficial extension. Not affiliated with Chess.com or FIDE.
 
 ## Features
 
 - **18 tiers:** From 0+ (top 0.1%) to 5- (lowest tier).
-- **ARS 2.2:** Combines eligible Rapid, Blitz, Bullet, and Daily ratings using Chess.com's Published Data API. Puzzles and variants are excluded.
+- **ARS 2.3:** Combines eligible Rapid, Blitz, Bullet, and Daily ratings using Chess.com's Published Data API. Puzzles and variants are excluded.
 - **One fixed PRD v0.5 calibration:** Uses the candidate 2026-07 Chess Rating HQ distribution and approximate Daily mapping. The older PRD v0.4 preset and single-mode option cannot change the ranking. Reported mode samples: Rapid 13,508, Blitz 9,361, Bullet 5,085. This is a candidate dataset, not a verified population census.
 - **FORM visual identity and promotions:** Six original geometric chess crests, eighteen sub-tier variants, a 4.32-second main-tier shape-morph sequence and a 3.28-second sub-tier precision sequence, and tier-colored reveals. The preview supports all 17 adjacent promotions, with original ASCENSION (main-tier) and PRECISION (sub-tier) soundtracks bundled locally. Live projected and verified promotions play the appropriate track when sound is enabled and the browser permits audio playback. Supports skipping, keyboard dismissal and reduced motion. No external assets or network requests for the motion or soundtrack.
 - **Gameplay integration:** Player rating displays, post-game promotion/demotion indicators, and rating messages in chat.
@@ -21,18 +21,17 @@ A Manifest V3 Chrome extension that replaces numerical ratings on Chess.com with
 - **Performance:** Near-viewport lookup, up to five pending content-side requests, sequential background requests, caching, duplicate request prevention, and SPA navigation detection.
 - **Accessibility:** PRD Section 15.2 dark colors (`#10131B`, `#191E29`), tier-specific colors, icons, symbols, and border styles.
 
-## ARS 2.2 Eligibility
+## ARS 2.3 Eligibility
 
 | Mode | Minimum Games | Recent Activity | Standard RD | Reduced-confidence RD |
-|---|---:|---:|---:|---:|
-| Rapid | 20 | 90 days | ≤100 | >100–200 |
-| Blitz | 30 | 90 days | ≤100 | >100–200 |
-| Bullet | 30 | 90 days | ≤100 | >100–200 |
-| Daily | 10 | 180 days | ≤100 | >100–200 |
+|---|---|---|---|---|
+| Rapid, Blitz, Bullet, Daily | No threshold for played modes | No cutoff | ≤100 | >100–200 |
 
-Modes with actual RD above 200 are excluded. RD above 100 through 200 contributes using the existing continuous weight formula and makes the resulting tier estimated. If all contributing modes have reduced confidence, show `~tier PROV`, not a verified tier. If no mode contributes, show `PROV` without a tier (or `UNRANKED` if there are no recorded games). Inactive modes retain their last rating in diagnostics, not in the active score. Each mode reports its RD, game eligibility, inactivity and weight or specific exclusion reasons. Confidence labels describe policy, not calibrated probabilities.
+A valid positive rating and evidence of rated play are required; an unplayed starting rating is never included. Game count and last activity are diagnostic information, not eligibility thresholds. A missing or partial record may be supported by a valid last-game timestamp.
 
-Missing rating deviation (RD) is assigned a conservative fallback of 100, not zero. Eligible Daily and missing RD are marked estimated (`~`). Out-of-range inputs are explicitly labeled; a range limit alone does not mark the tier estimated when Rapid RER is exact or a one-sided clamp cannot change the endpoint tier. Snapshot promotion verification remains conservative. Missing activity dates do not qualify. No single-mode tier is substituted when ARS data is unavailable. Eligible ratings are converted into percentiles and then Rapid-equivalent ratings (RER), before applying reliability weights:
+Modes with actual RD above 200 are excluded. RD above 100 through 200 contributes using the existing continuous weight formula and makes the resulting tier estimated. If all contributing modes have reduced confidence, show `~tier PROV`, not a verified tier. If no mode contributes, show `PROV` without a tier (or `UNRANKED` if there are no recorded games). Older ratings can contribute; their last-played date is shown for context when old or unavailable. RD is the last reported value and may not reflect current uncertainty. Each mode reports its RD, game eligibility, inactivity and weight or specific exclusion reasons. Confidence labels describe policy, not calibrated probabilities.
+
+Missing rating deviation (RD) is assigned a conservative fallback of 100, not zero. Eligible Daily and missing RD are marked estimated (`~`). Out-of-range inputs are explicitly labeled; a range limit alone does not mark the tier estimated when Rapid RER is exact or a one-sided clamp cannot change the endpoint tier. Snapshot promotion verification remains conservative. Missing activity dates do not exclude modes with recorded games. No single-mode tier is substituted when ARS data is unavailable. Eligible ratings are converted into percentiles and then Rapid-equivalent ratings (RER), before applying reliability weights:
 
 $$
 p_i = F_i(R_i), \qquad \mathrm{RER}_i = F_{\mathrm{rapid}}^{-1}(p_i)
@@ -100,6 +99,12 @@ python tests/confidence-browser.test.py
 ```
 
 ## Release History
+
+### v1.0.6 — RD-only eligibility
+
+- Removed all minimum game-count and activity-period cutoffs for played modes.
+- Kept RD thresholds, missing-RD fallback, weighting formula, 18 tier boundaries, and conservative promotion checks unchanged.
+- Updated diagnostics to report old or missing activity dates without excluding the rating.
 
 ### v1.0.5 — Promotion latency fix
 

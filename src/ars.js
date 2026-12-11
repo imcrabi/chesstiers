@@ -1,9 +1,9 @@
 /**
- * Chess Tiers — ARS 2.2 적응형 레이팅 환산 및 18단계 티어 판정 엔진
+ * Chess Tiers — ARS 2.3 적응형 레이팅 환산 및 18단계 티어 판정 엔진
  *
- * PRD v0.6 eligibility amendment; PRD v0.5 calibration unchanged:
- * - 유효 종목 필터링: Rapid(20판), Blitz(30판), Bullet(30판), Daily(10판)
- * - 최근 활동 기준: 실시간 90일, Daily 180일
+ * PRD v0.7 eligibility amendment; PRD v0.5 calibration unchanged:
+ * - 경기 수 및 최근 활동 기간 제한 없음; 실제 플레이 기록만 확인
+ * - 마지막 활동일은 참고 정보이며 제외 조건이 아님
  * - RD <= 100 standard; 100 < RD <= 200 reduced confidence; missing RD = 100
  * - p_i = F_i(R_i), RER_i = inverse_F_rapid(p_i), w_i = 1 / (RD_i^2 + 2500)
  * - CT Rating = sum(RER_i * w_i) / sum(w_i)
@@ -22,10 +22,10 @@
   "use strict";
 
   const MODE_RULES = Object.freeze({
-    rapid:  Object.freeze({ apiKey: "chess_rapid",  label: "Rapid",  minGames: 20, maxRd: 100, activeDays: 90 }),
-    blitz:  Object.freeze({ apiKey: "chess_blitz",  label: "Blitz",  minGames: 30, maxRd: 100, activeDays: 90 }),
-    bullet: Object.freeze({ apiKey: "chess_bullet", label: "Bullet", minGames: 30, maxRd: 100, activeDays: 90 }),
-    daily:  Object.freeze({ apiKey: "chess_daily",  label: "Daily",  minGames: 10, maxRd: 100, activeDays: 180 }),
+    rapid:  Object.freeze({ apiKey: "chess_rapid",  label: "Rapid",  maxRd: 100, activityNoteDays: 90 }),
+    blitz:  Object.freeze({ apiKey: "chess_blitz",  label: "Blitz",  maxRd: 100, activityNoteDays: 90 }),
+    bullet: Object.freeze({ apiKey: "chess_bullet", label: "Bullet", maxRd: 100, activityNoteDays: 90 }),
+    daily:  Object.freeze({ apiKey: "chess_daily",  label: "Daily",  maxRd: 100, activityNoteDays: 180 }),
   });
 
   const SUPPORTED_MODES = Object.freeze(["rapid", "blitz", "bullet", "daily"]);
@@ -212,13 +212,12 @@
   }
 
   /**
-   * Chess.com PubAPI `/player/{username}/stats` JSON을 기반으로 ARS 2.2 통합 CT Rating 및 티어 계산
+   * Chess.com PubAPI `/player/{username}/stats` JSON을 기반으로 ARS 2.3 통합 CT Rating 및 티어 계산
    *
    * options:
    * - datasetId: 분포 데이터셋 ID
    * - includeDaily: Daily 종목 포함 여부 (기본 true)
    * - nowMs: 기준 시각 (테스트용 주입 가능, 기본 Date.now())
-   * - ignoreActivityWindow: 활동 기간 조건 완화 여부 (기본 false, PRD 엄격 준수)
    */
   function evaluatePubApiStats(statsJson, options) {
     const opts = options || {};
@@ -250,7 +249,12 @@
       const rawRating = block.last.rating;
       const rec = block.record || {};
       const games = [rec.win, rec.loss, rec.draw].reduce((n,v)=>n+(Number.isInteger(v)&&v>=0?v:0),0);
-      if (games > 0) hasAnyPlayedGame = true;
+      // A real rated result is required, not a minimum match-count threshold.
+      // Missing/partial records may be accompanied by a valid last-game timestamp.
+      const recordComplete = [rec.win, rec.loss, rec.draw].every(v=>Number.isInteger(v)&&v>=0);
+      const validLastDate = Number.isFinite(block.last.date) && block.last.date > 0 && block.last.date * 1000 <= nowMs + 864000;
+      const played = games > 0 || (!recordComplete && validLastDate);
+      if (played) hasAnyPlayedGame = true;
 
       // RD 처리: 누락 시 0으로 간주하지 않고 보수적 대체 RD 100 적용 (PRD 2.2)
       const hasActualRd = typeof block.last.rd === "number" && Number.isFinite(block.last.rd) && block.last.rd > 0;
@@ -264,13 +268,11 @@
 
       // Eligibility and confidence are separate. Retain all reasons for diagnostics.
       const reasons = [];
-      if (games < rule.minGames) reasons.push(["INSUFFICIENT_GAMES", `Too few games (${games}/${rule.minGames})`]);
+      if (!played) reasons.push(["NOT_PLAYED", "No recorded rated game"]);
       if (hasActualRd && rd > MAX_PROVISIONAL_RD) reasons.push(["HIGH_RD", `RD too high (${rd} > ${MAX_PROVISIONAL_RD})`]);
-      if (daysSinceLastGame === null || !Number.isFinite(daysSinceLastGame) || daysSinceLastGame < -0.01) {
-        reasons.push(["UNKNOWN_ACTIVITY", "Activity date unavailable"]);
-      } else if (daysSinceLastGame > rule.activeDays) {
-        reasons.push(["INACTIVE", `Inactive (${Math.floor(daysSinceLastGame)}d > ${rule.activeDays}d)`]);
-      }
+      const activityKnown = validLastDate && Number.isFinite(daysSinceLastGame);
+      const historical = activityKnown && daysSinceLastGame > rule.activityNoteDays;
+      const activityNote = !activityKnown ? "Last game date unavailable" : historical ? `Last played ${Math.floor(daysSinceLastGame)}d ago` : null;
       const eligible = reasons.length === 0;
       const reducedConfidence = eligible && (rd > rule.maxRd || rdFallback);
       const reasonCode = eligible ? (rdFallback ? "RD_FALLBACK" : reducedConfidence ? "REDUCED_RD" : "ELIGIBLE") : reasons[0][0];
@@ -286,7 +288,8 @@
         label: rule.label,
         eligible,
         reducedConfidence,
-        historical: reasons.length === 1 && reasonCode === "INACTIVE",
+        historical,
+        activityNote,
         reasons: reasons.map(r=>({code:r[0],text:r[1]})),
         reasonCode,
         reasonText,
@@ -324,7 +327,7 @@
         confidence: "INSUFFICIENT",
         isEstimated: false,
         isTierEstimated: false,
-        rulesetVersion: "0.6",
+        rulesetVersion: "0.7",
         historicalCount: modeBreakdown.filter(m=>m.historical).length,
         modes: modeBreakdown,
         datasetId: dataset.id,
@@ -396,7 +399,7 @@
       isTierEstimated,
       estimateReasons,
       rangeLimited: above.length > 0 || below.length > 0,
-      rulesetVersion: "0.6",
+      rulesetVersion: "0.7",
       datasetVersion: "crhq-2026-07-candidate",
       hasRdFallback: eligibleModes.some((m) => m.rdFallback),
       modes: modeBreakdown,
@@ -449,8 +452,8 @@
   }
 
   function describeMode(m) {
-    if (!m.eligible) return m.reasonText + (m.historical ? " · last rating only" : "");
-    return `${Math.round(m.weightShare*100)}% weight` + (m.reducedConfidence ? ` · ${m.reasonText}` : "");
+    const status = !m.eligible ? m.reasonText : `${Math.round(m.weightShare*100)}% weight` + (m.reducedConfidence ? ` · ${m.reasonText}` : "");
+    return status + (m.activityNote ? ` · ${m.activityNote}` : "");
   }
 
   return Object.freeze({

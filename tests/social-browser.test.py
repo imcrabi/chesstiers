@@ -48,7 +48,7 @@ with sync_playwright() as pw:
     page.wait_for_function("!document.querySelector('.ct-profile-hero, .ct-social-preview, [data-ct-profile-stat]')")
     assert page.locator('.stat-section-user-rating').is_visible()
     page.evaluate("settingsListener({replaceProfileRatings:{newValue:true},showListTiers:{newValue:true},calcMode:{newValue:'single'}},'sync')")
-    page.wait_for_function("document.querySelector('.ct-profile-caption')?.textContent.includes('ARS 2.2')")
+    page.wait_for_function("document.querySelector('.ct-profile-caption')?.textContent.includes('ARS 2.3')")
     assert page.locator('.ct-profile-hero .ct-badge-tag').count()==1
     page.evaluate("fixtureLocation.pathname='/leagues'; document.querySelector('main').innerHTML='<div class=\"league-standings\"><a href=\"/member/erin\">erin</a><span>999</span></div>'")
     page.wait_for_function("document.querySelector('.ct-social-list')?.getAttribute('aria-label').startsWith('erin ')")

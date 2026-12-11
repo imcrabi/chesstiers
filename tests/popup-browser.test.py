@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     page.on('pageerror', lambda err: errors.append(str(err)))
     page.set_content(re.sub(r'<script src="[^\"]+"></script>', '', (root/'popup.html').read_text()))
     page.add_style_tag(path=root/'popup.css')
-    page.evaluate('''window.chrome = {storage:{sync:{get(defaults,cb){cb(defaults)},set(){}}},runtime:{lastError:null,sendMessage(msg,cb){if(msg.type==='CLEAR_CACHE')return cb({ok:true,cleared:3});if(msg.username==='missing')return cb({ok:false,error:'Account not found'});cb({ok:true,username:msg.username,stats:{chess_rapid:{last:{rating:msg.username==='highrated'?3000:1100,rd:msg.username==='provisional'?155:msg.username==='excluded'?250:60,date:Math.floor(Date.now()/1000)},record:{win:30,loss:30}}}})}}};''')
+    page.evaluate('''window.chrome = {storage:{sync:{get(defaults,cb){cb(defaults)},set(){}}},runtime:{lastError:null,sendMessage(msg,cb){if(msg.type==='CLEAR_CACHE')return cb({ok:true,cleared:3});if(msg.username==='missing')return cb({ok:false,error:'Account not found'});cb({ok:true,username:msg.username,stats:{chess_rapid:{last:{rating:msg.username==='highrated'?3000:1100,rd:msg.username==='provisional'?155:msg.username==='excluded'?250:60,date:Math.floor(Date.now()/1000)},record:{win:1,loss:0,draw:0}}}})}}};''')
     for name in ['distributions.js','ars.js','promotion.js','popup.js']:
         page.add_script_tag(path=root/name)
     assert page.locator('html').get_attribute('lang') == 'en'

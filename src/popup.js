@@ -196,7 +196,7 @@
       const topPct = Math.max(0.01, 100 - evalRes.ctPercentile);
       subLine.textContent = evalRes.status === "PROVISIONAL" ? "Low confidence · provisional tier, not verified" : `Estimated top ${topPct < 1 ? topPct.toFixed(2) : topPct.toFixed(1)}% · Eligible modes: ${evalRes.eligibleCount}${fromCache ? " (cached)" : ""}`;
     } else {
-      subLine.textContent = "No active modes meet the eligibility requirements (minimum games, RD ≤ 200, recent activity). Last ratings remain visible below.";
+      subLine.textContent = "No played modes meet the RD requirement (RD ≤ 200). Last ratings remain visible below.";
     }
 
     info.append(ctLine, subLine);
@@ -271,7 +271,7 @@
 
     const note = document.createElement("p");
     note.className = "hint";
-    note.textContent = "Eligibility: Rapid 20 / Blitz and Bullet 30 / Daily 10 games, RD ≤100 standard, >100–200 reduced, >200 excluded. † fallback RD 100, * approximate distribution. Inactive ratings are historical only.";
+    note.textContent = "Eligibility: played modes, RD ≤100 standard, >100–200 reduced, >200 excluded. † fallback RD 100, * approximate distribution. No game-count or activity cutoff; RD is the last reported value.";
     card.appendChild(note);
 
     lookupResult.appendChild(card);

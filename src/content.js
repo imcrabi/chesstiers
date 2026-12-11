@@ -2,7 +2,7 @@
  * Chess Tiers — Chess.com Content Script
  *
  * 2026년 최신 Chess.com DOM 구조와 레거시 구조를 모두 지원하며,
- * 레이팅 숫자 대신 Chess Tiers PRD v0.6의 18단계 티어(0+ ~ 5-) 및 ARS 2.2 배지를 표시한다.
+ * 레이팅 숫자 대신 Chess Tiers PRD v0.7의 18단계 티어(0+ ~ 5-) 및 ARS 2.3 배지를 표시한다.
  */
 (() => {
   "use strict";
@@ -541,7 +541,7 @@
         const reveal=document.querySelector('.ct-reveal');
         if(reveal?.dataset.ctGameId===state.id && state.projection?.diff.direction==='PROMOTED') {
           if(diff?.direction==='PROMOTED' && diff.before.label===state.projection.diff.before.label && diff.after.label===state.projection.diff.after.label){
-            reveal.querySelector('.ct-form-header > span').textContent='ARS 2.2 / PRD 0.6';
+            reveal.querySelector('.ct-form-header > span').textContent='ARS 2.3 / PRD 0.7';
             const overline=reveal.querySelector('.ct-form-overline');
             overline.replaceChildren(document.createElement('span'),document.createTextNode(diff.before.mainTier===diff.after.mainTier?' SUB-TIER ASCENDED ':' RANK PROMOTED '),document.createElement('span'));
             reveal.querySelector('.ct-reveal-score').textContent=`CT RATING ${Math.round(diff.beforeCT)} → ${Math.round(diff.afterCT)}`;
@@ -687,7 +687,7 @@
     if (kind === 'profile') {
       badge.classList.add('ct-profile-hero');
       const caption = document.createElement('span'); caption.className = 'ct-profile-caption';
-      caption.textContent = 'CHESS TIERS · ARS 2.2';
+      caption.textContent = 'CHESS TIERS · ARS 2.3';
       const detail = document.createElement('span'); detail.className = 'ct-profile-detail';
       const reasons = [...(model.arsEval?.estimateReasons || []), ...(model.stale ? ['Cached data is stale'] : []), ...(model.projected ? ['Projected from game result · previous RD retained · awaiting public API'] : [])];
       detail.textContent = model.isPendingArs ? 'Loading public stats' : model.arsEval?.tier && model.arsEval.status === 'PROVISIONAL' ? 'Provisional tier · low confidence' : model.isApprox ? 'Estimated · ' + (model.stale ? 'Stale data' : model.arsEval?.reducedCount ? 'Reduced confidence' : model.arsEval?.hasApproximateMode ? 'Daily mapping' : 'Reference range') : model.provisionalStatus === 'UNRANKED' ? 'Insufficient eligible games' : model.provisionalStatus === 'PROVISIONAL' ? 'No eligible modes · see details' : model.provisionalStatus ||
@@ -856,7 +856,7 @@
 
     const title = document.createElement("span");
     title.className = "ct-tt-title";
-    title.textContent = "Chess Tiers · ARS 2.2 / PRD v0.6";
+    title.textContent = "Chess Tiers · ARS 2.3 / PRD v0.7";
 
     const sub = document.createElement("span");
     sub.className = "ct-tt-sub";
@@ -913,14 +913,14 @@
       const line1 = document.createElement("div");
       line1.textContent = model.provisionalStatus || "UNRANKED";
       const line2 = document.createElement("div");
-      line2.textContent = model.arsEval?.historicalCount ? "No eligible active modes · historical ratings below" : "No eligible game modes";
+      line2.textContent = "No eligible game modes";
       metrics.append(line1, line2);
     }
 
     summary.append(tierBig, metrics);
     el.appendChild(summary);
 
-    // ARS 2.2 종목별 분해 테이블
+    // ARS 2.3 종목별 분해 테이블
     if (model.arsEval && Array.isArray(model.arsEval.modes)) {
       const table = document.createElement("table");
       table.className = "ct-tt-table";
@@ -959,7 +959,7 @@
       table.appendChild(tbody);
       el.appendChild(table);
       const note=document.createElement("div");note.className="ct-tt-estimate";
-      note.textContent="RD ≤100 standard · >100–200 reduced · >200 excluded. † Missing RD fallback. Inactive ratings are historical only.";
+      note.textContent="RD ≤100 standard · >100–200 reduced · >200 excluded. † Missing RD fallback. No game-count or activity cutoff; RD is the last reported value.";
       el.appendChild(note);
     }
 
